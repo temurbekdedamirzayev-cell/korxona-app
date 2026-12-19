@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Korxona — business accounting & management SaaS
 
-## Getting Started
+Multi-tenant cloud platform for small and mid-sized companies: finance (multi-currency cash/bank),
+inventory & production, payroll with advances, reports, an AI assistant and a Telegram bot.
+UI in **Uzbek** (default), **Russian** and **English**, light/dark themes.
 
-First, run the development server:
+> Architecture, database schema, security model and backup strategy: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+## Stack
+
+Next.js 16 (App Router, Server Actions, Turbopack) · React 19 · TypeScript · Tailwind CSS 4 with
+shadcn-style components (Radix primitives) · PostgreSQL 14+ with row-level security · Drizzle ORM ·
+Recharts · Zod · OpenAI API (optional) · Telegram Bot API.
+
+## Quick start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env            # fill ENCRYPTION_KEY, CRON_SECRET, SUPERADMIN_PASSWORD
+#   openssl rand -base64 32     → ENCRYPTION_KEY
+npm install
+npm run db:migrate              # schema + RLS policies
+npm run db:seed -- --demo       # plans, super admin, demo company with ~3 months of data
+npm run dev                     # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The database role in `DATABASE_URL` **must not be a superuser** (superusers bypass RLS).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```sql
+create role korxona login password '…';
+create database korxona owner korxona;
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Demo accounts (after `db:seed -- --demo`)
 
-## Learn More
+| Role | Email | Password |
+| --- | --- | --- |
+| Company owner | `demo@korxona.uz` | `Demo12345!` |
+| Accountant | `buxgalter@korxona.uz` | `Demo12345!` |
+| Super admin | `SUPERADMIN_EMAIL` | `SUPERADMIN_PASSWORD` |
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Command | |
+| --- | --- |
+| `npm run dev` / `build` / `start` | Next.js |
+| `npm run db:generate` | Generate a migration from `src/db/schema.ts` |
+| `npm run db:migrate` | Apply migrations and (re)apply RLS policies |
+| `npm run db:seed [-- --demo]` | Plans + super admin (+ demo data) |
+| `npm test` | Unit tests; RLS integration tests run when `DATABASE_URL` is set |
+| `npm run typecheck` / `lint` | |
+| `scripts/backup.sh` | Compressed `pg_dump` with retention |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Integrations
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Cron** — call `GET /api/cron/daily` once a day with `Authorization: Bearer $CRON_SECRET`
+  (expires subscriptions, cleans sessions, sends Telegram daily/monthly reports).
+- **Telegram** — owner pastes a BotFather token in *Settings → Telegram*; the webhook
+  `APP_URL/api/telegram/<botId>` is registered automatically (needs a public HTTPS `APP_URL`).
+  Users link their chat with a one-time `/start CODE`.
+- **OpenAI** — set `OPENAI_API_KEY`; without it the assistant uses built-in rule-based parsing and analysis.
+- **Payments** — `BILLING_PROVIDER=manual` (super admin confirms) or `demo` (instant, dev only).
+  Real providers (Payme, Click, Stripe…) plug into `src/lib/services/billing.ts` and
+  `POST /api/billing/webhook/[provider]` (HMAC-signed).
+- **Health** — `GET /api/health`.

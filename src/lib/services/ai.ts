@@ -54,7 +54,7 @@ const CURRENCY_WORDS: [RegExp, string][] = [
 export function parseAmount(text: string): number | null {
   const m = text
     .toLowerCase()
-    .match(/(\d[\d\s.,]*)\s*(mln|million|млн|миллион|ming|тыс|k|к|mlrd|млрд)?/);
+    .match(/(\d[\d\s.,]*)\s*(?:(mln|million|млн|миллион|ming|тыс|k|к|mlrd|млрд)(?!\p{L}))?/u);
   if (!m) return null;
   let raw = m[1]!.trim().replace(/\s/g, "");
   if (/[.,]\d{1,2}$/.test(raw) && m[2]) raw = raw.replace(",", ".");
@@ -84,7 +84,7 @@ export function parseCommandRules(text: string): ParsedCommand {
     const currency = CURRENCY_WORDS.find(([re]) => re.test(t))?.[1] ?? null;
     const description = text
       .replace(/[+\-]/, "")
-      .replace(/(\d[\d\s.,]*)\s*(mln|million|млн|миллион|ming|тыс|k|к|mlrd|млрд)?/i, "")
+      .replace(/(\d[\d\s.,]*)\s*(?:(mln|million|млн|миллион|ming|тыс|k|к|mlrd|млрд)(?!\p{L}))?/iu, "")
       .replace(new RegExp(`\\b(${[...INCOME_WORDS, ...EXPENSE_WORDS].filter((w) => w.length > 1).join("|")})\\w*`, "gi"), "")
       .replace(/\$|€|₽|usd|eur|rub|so'm|сум|uzs/gi, "")
       .replace(/\s+/g, " ")
@@ -126,7 +126,8 @@ Amounts: "1.5 mln" = 1500000, "200 ming" = 200000. Only use add_transaction if a
 
 // ─────────────────────────── Business analysis ───────────────────────────
 async function metrics(tx: Tx, companyId: string, r: Range) {
-  const [cur, prev] = await Promise.all([profitAndLoss(tx, companyId, r), profitAndLoss(tx, companyId, previousRange(r))]);
+  const cur = await profitAndLoss(tx, companyId, r);
+  const prev = await profitAndLoss(tx, companyId, previousRange(r));
   return { cur, prev };
 }
 
@@ -254,7 +255,7 @@ export async function detectAnomalies(tx: Tx, companyId: string, r: Range): Prom
     ), prev as (
       select category_id, sum(amount_base) / 3 s from transactions
       where company_id = ${companyId} and type='expense' and category_id is not null
-        and date >= (${r.from}::date - ${days * 3}) and date < ${r.from}::date group by 1
+        and date >= (${r.from}::date - ${days * 3}::int) and date < ${r.from}::date group by 1
     )
     select c.name, cur.s cur, prev.s avg_prev from cur join prev using (category_id) join categories c on c.id = cur.category_id
     where prev.s > 0 and cur.s > prev.s * 2 order by cur.s / prev.s desc limit 5`);

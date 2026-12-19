@@ -22,19 +22,18 @@ const PNL_TX = sql`t.source in ('manual','telegram','ai') and t.type <> 'transfe
 export type Range = { from: string; to: string };
 
 export async function profitAndLoss(tx: Tx, companyId: string, r: Range) {
-  const [sales, txs, payroll] = await Promise.all([
-    tx.execute<{ revenue: string; cogs: string; cnt: string }>(sql`
+  // queries on one transaction must run sequentially (single connection)
+  const sales = await tx.execute<{ revenue: string; cogs: string; cnt: string }>(sql`
       select coalesce(sum(total_base),0) revenue, coalesce(sum(cost_base),0) cogs, count(*) cnt
-      from sales where company_id = ${companyId} and date between ${r.from} and ${r.to}`),
-    tx.execute<{ type: string; category_id: string | null; name: string | null; color: string | null; total: string }>(sql`
+      from sales where company_id = ${companyId} and date between ${r.from} and ${r.to}`);
+  const txs = await tx.execute<{ type: string; category_id: string | null; name: string | null; color: string | null; total: string }>(sql`
       select t.type, t.category_id, c.name, c.color, sum(t.amount_base) total
       from transactions t left join categories c on c.id = t.category_id
       where t.company_id = ${companyId} and t.date between ${r.from} and ${r.to} and ${PNL_TX}
-      group by t.type, t.category_id, c.name, c.color order by total desc`),
-    tx.execute<{ gross: string }>(sql`
+      group by t.type, t.category_id, c.name, c.color order by total desc`);
+  const payroll = await tx.execute<{ gross: string }>(sql`
       select coalesce(sum(total_gross),0) gross from payroll_runs
-      where company_id = ${companyId} and status in ('approved','paid') and period_end between ${r.from} and ${r.to}`),
-  ]);
+      where company_id = ${companyId} and status in ('approved','paid') and period_end between ${r.from} and ${r.to}`);
   const s = sales.rows[0]!;
   const incomeByCat = txs.rows.filter((x) => x.type === "income").map((x) => ({ ...x, total: num(x.total) }));
   const expenseByCat = txs.rows.filter((x) => x.type === "expense").map((x) => ({ ...x, total: num(x.total) }));

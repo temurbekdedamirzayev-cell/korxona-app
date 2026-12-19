@@ -1,69 +1,102 @@
-import Image from "next/image";
+import Link from "next/link";
+import { asc, eq } from "drizzle-orm";
+import { ArrowRight, Bot, Boxes, Check, Coins, Send, ShieldCheck, Users } from "lucide-react";
+import { schema, withSystem } from "@/db";
+import { getCurrentUser } from "@/lib/auth/context";
+import { getLocale, getT } from "@/lib/i18n/server";
+import { formatMoney } from "@/lib/money";
+import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { LocaleSwitcher } from "@/components/shell/locale-switcher";
+import { ThemeToggle } from "@/components/shell/theme-toggle";
+import { cn } from "@/lib/utils";
 
-export default function Home() {
+export default async function Landing() {
+  const [t, locale, user] = await Promise.all([getT(), getLocale(), getCurrentUser()]);
+  const plans = await withSystem((tx) => tx.select().from(schema.plans).where(eq(schema.plans.isActive, true)).orderBy(asc(schema.plans.sortOrder))).catch(() => []);
+  const L = t.landing;
+  const features = [
+    { icon: Coins, title: L.f1, text: L.f1d },
+    { icon: Boxes, title: L.f2, text: L.f2d },
+    { icon: Users, title: L.f3, text: L.f3d },
+    { icon: Bot, title: L.f4, text: L.f4d },
+    { icon: Send, title: L.f5, text: L.f5d },
+    { icon: ShieldCheck, title: L.f6, text: L.f6d },
+  ];
+  const lim = (v: number | null) => (v == null ? t.billing.limits.unlimited : String(v));
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="min-h-screen bg-background">
+      <header className="sticky top-0 z-30 border-b bg-background/70 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
+          <Logo />
+          <div className="ml-auto flex items-center gap-1">
+            <LocaleSwitcher compact />
+            <ThemeToggle />
+            {user ? (
+              <Button asChild className="ml-2"><Link href="/dashboard">{t.nav.dashboard}</Link></Button>
+            ) : (
+              <>
+                <Button asChild variant="ghost" className="ml-2"><Link href="/login">{t.auth.login}</Link></Button>
+                <Button asChild><Link href="/register">{L.cta}</Link></Button>
+              </>
+            )}
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </header>
+
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,color-mix(in_oklch,var(--primary)_22%,transparent),transparent)]" />
+        <div className="mx-auto max-w-6xl px-4 pb-16 pt-20 text-center md:pt-28">
+          <h1 className="animate-in mx-auto max-w-3xl text-4xl font-semibold tracking-tight md:text-6xl">{L.heroTitle}</h1>
+          <p className="animate-in mx-auto mt-5 max-w-2xl text-lg text-muted-foreground">{L.heroText}</p>
+          <div className="animate-in mt-8 flex flex-wrap justify-center gap-3">
+            <Button asChild size="lg"><Link href={user ? "/dashboard" : "/register"}>{L.cta}<ArrowRight /></Link></Button>
+            {!user && <Button asChild size="lg" variant="outline"><Link href="/login">{t.auth.login}</Link></Button>}
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground">{t.auth.registerSubtitle}</p>
         </div>
-      </main>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 py-16">
+        <h2 className="mb-10 text-center text-3xl font-semibold tracking-tight">{L.features}</h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map((f) => (
+            <Card key={f.title} className="p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
+              <div className="mb-4 grid size-10 place-items-center rounded-lg bg-primary/10 text-primary"><f.icon className="size-5" /></div>
+              <h3 className="font-semibold">{f.title}</h3>
+              <p className="mt-1.5 text-sm text-muted-foreground">{f.text}</p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {plans.length > 0 && (
+        <section className="mx-auto max-w-6xl px-4 py-16">
+          <h2 className="mb-10 text-center text-3xl font-semibold tracking-tight">{L.pricing}</h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            {plans.map((p) => {
+              const featured = p.code === "business";
+              return (
+                <Card key={p.id} className={cn("flex flex-col p-6", featured && "border-primary shadow-xl shadow-primary/10")}>
+                  <h3 className="text-lg font-semibold">{p.name}</h3>
+                  <div className="mt-3"><span className="text-3xl font-semibold tabular">{formatMoney(p.priceMonthly, p.currency, locale)}</span> <span className="text-sm text-muted-foreground">{t.billing.perMonth}</span></div>
+                  <ul className="my-6 grid gap-2 text-sm">
+                    <li className="flex gap-2"><Check className="size-4 text-success" />{t.billing.limits.users}: {lim(p.limits.maxUsers)}</li>
+                    <li className="flex gap-2"><Check className="size-4 text-success" />{t.billing.limits.employees}: {lim(p.limits.maxEmployees)}</li>
+                    <li className="flex gap-2"><Check className="size-4 text-success" />{t.billing.limits.products}: {lim(p.limits.maxProducts)}</li>
+                    {p.limits.ai && <li className="flex gap-2"><Check className="size-4 text-success" />{t.billing.limits.ai}</li>}
+                    {p.limits.telegram && <li className="flex gap-2"><Check className="size-4 text-success" />{t.billing.limits.telegram}</li>}
+                  </ul>
+                  <Button asChild className="mt-auto" variant={featured ? "default" : "outline"}><Link href="/register">{L.cta}</Link></Button>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <footer className="border-t py-8 text-center text-sm text-muted-foreground">© {new Date().getFullYear()} Korxona</footer>
     </div>
   );
 }

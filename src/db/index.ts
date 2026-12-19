@@ -9,7 +9,7 @@ export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 
 const globalForDb = globalThis as unknown as { pgPool?: Pool };
 
-const pool =
+export const pool =
   globalForDb.pgPool ??
   new Pool({
     connectionString: process.env.DATABASE_URL,

@@ -1,0 +1,23 @@
+import { cn } from "@/lib/utils";
+
+export function PageHeader({ title, description, children, className }: { title: string; description?: string; children?: React.ReactNode; className?: string }) {
+  return (
+    <div className={cn("mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between", className)}>
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
+  );
+}
+
+export function EmptyState({ title, icon, children }: { title: string; icon?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-14 text-center">
+      {icon && <div className="rounded-full bg-muted p-3 text-muted-foreground [&_svg]:size-6">{icon}</div>}
+      <p className="text-sm text-muted-foreground">{title}</p>
+      {children}
+    </div>
+  );
+}
