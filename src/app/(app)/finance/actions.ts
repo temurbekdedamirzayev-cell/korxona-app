@@ -6,8 +6,8 @@ import { tenantAction, zBool, zCurrency, zDate, zId, zNonNeg, zNum, zOptId, zOpt
 import { AppError } from "@/lib/errors";
 import { createTransaction, deleteTransaction } from "@/lib/services/accounting";
 import { audit } from "@/lib/services/audit";
-import { fetchCbuRates, upsertRate } from "@/lib/services/rates";
-import { toDb } from "@/lib/money";
+import { crossRates, fetchCbuRates, upsertRate } from "@/lib/services/rates";
+import { formatRate, toDb } from "@/lib/money";
 import { todayISO } from "@/lib/utils";
 
 export const createTransactionAction = tenantAction(
@@ -105,13 +105,14 @@ export const setRateAction = tenantAction(
 export const fetchCbuRatesAction = tenantAction(
   { permission: "finance.manage", schema: z.object({}) },
   async (_input, ctx, tx) => {
-    if (ctx.baseCurrency !== "UZS") throw new AppError("errors.validation", "CBU → UZS");
-    const rates = await fetchCbuRates(["USD", "EUR", "RUB", "KZT", "CNY", "GBP", "TRY", "AED"]).catch(() => {
+    const cbu = await fetchCbuRates(["USD", "EUR", "RUB", "KZT", "CNY", "GBP", "TRY", "AED"]).catch(() => {
       throw new AppError("errors.generic", "cbu.uz");
     });
+    const rates = crossRates(cbu, ctx.baseCurrency);
+    if (!rates.length) throw new AppError("errors.validation", `CBU: ${ctx.baseCurrency}`);
     for (const r of rates) await upsertRate(tx, ctx.companyId, r.currency, r.rate, r.date || todayISO(), "cbu");
     await audit(tx, ctx, "fetch", "exchange_rate", null, { count: rates.length });
-    return { ok: true as const, message: rates.map((r) => `${r.currency} ${r.rate}`).join(" · ") };
+    return { ok: true as const, message: rates.map((r) => `${r.currency} ${formatRate(r.rate)}`).join(" · ") };
   },
 );
 

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { schema, type Tx } from "@/db";
 import { AppError } from "@/lib/errors";
 import { num, round2, toDb } from "@/lib/money";
@@ -112,7 +112,7 @@ export async function createTransaction(tx: Tx, ctx: SvcCtx, input: NewTransacti
       toAccountId: input.type === "transfer" ? input.toAccountId : null,
       amount: toDb(amount),
       currency: acc.currency,
-      rate: rate.toFixed(6),
+      rate: rate.toFixed(12),
       amountBase: toDb(amountBase),
       toAmount: toAmount == null ? null : toDb(toAmount),
       categoryId: input.type === "transfer" ? null : categoryId,
@@ -125,6 +125,47 @@ export async function createTransaction(tx: Tx, ctx: SvcCtx, input: NewTransacti
     })
     .returning();
   return row!;
+}
+
+/**
+ * Posts a transaction parsed from free text (AI chat, Telegram). Picks the account
+ * the way a person would: the requested currency and type first (cash unless "bank"
+ * was said), and for an expense the first such account that can cover it. When the
+ * company has no account in the requested currency the amount is booked in the
+ * base currency at that day's rate, keeping the original amount in the description.
+ */
+export async function postCommandTransaction(
+  tx: Tx,
+  ctx: SvcCtx,
+  cmd: { type: "income" | "expense"; amount: number; currency: string | null; description: string | null; account: string | null },
+  date: string,
+  source: TxSource,
+) {
+  const currency = cmd.currency ?? ctx.baseCurrency;
+  const all = await tx
+    .select()
+    .from(schema.accounts)
+    .where(and(eq(schema.accounts.companyId, ctx.companyId), eq(schema.accounts.isArchived, false)))
+    .orderBy(asc(schema.accounts.createdAt));
+  let candidates = all.filter((a) => a.currency === currency);
+  let amount = cmd.amount;
+  let description = cmd.description || null;
+  if (!candidates.length && currency !== ctx.baseCurrency) {
+    const rate = await getRate(tx, ctx.companyId, ctx.baseCurrency, currency, date);
+    amount = round2(cmd.amount * rate);
+    description = `${description ?? ""} (${cmd.amount} ${currency})`.trim();
+    candidates = all.filter((a) => a.currency === ctx.baseCurrency);
+  }
+  if (!candidates.length) throw new AppError("errors.notFound", currency);
+  const order = cmd.account === "bank" ? ["bank", "card", "cash"] : ["cash", "card", "bank"];
+  candidates.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  let acc = candidates[0]!;
+  if (cmd.type === "expense") {
+    const bal = await accountBalances(tx, ctx.companyId, candidates.map((a) => a.id));
+    acc = candidates.find((a) => (bal.get(a.id) ?? 0) + 1e-9 >= amount) ?? acc;
+  }
+  const row = await createTransaction(tx, ctx, { type: cmd.type, date, accountId: acc.id, amount, description, source });
+  return { row, acc };
 }
 
 /** Only directly-entered transactions may be deleted; derived ones belong to their document. */

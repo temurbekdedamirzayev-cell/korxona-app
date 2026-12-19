@@ -47,6 +47,7 @@ create database korxona owner korxona;
 | `npm run db:migrate` | Apply migrations and (re)apply RLS policies |
 | `npm run db:seed [-- --demo]` | Plans + super admin (+ demo data) |
 | `npm test` | Unit tests; RLS integration tests run when `DATABASE_URL` is set |
+| `npm run sim` | 50 different businesses × 60 days of operations through the service layer, audited with accounting / inventory / payroll invariants → `docs/BUSINESS_TEST_REPORT.md` |
 | `npm run typecheck` / `lint` | |
 | `scripts/backup.sh` | Compressed `pg_dump` with retention |
 

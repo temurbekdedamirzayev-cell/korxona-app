@@ -3,7 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { schema, withTenant } from "@/db";
 import { requirePagePermission } from "@/lib/auth/context";
 import { getLocale, getT } from "@/lib/i18n/server";
-import { formatNumber, CURRENCY_SYMBOL } from "@/lib/money";
+import { formatRate, CURRENCY_SYMBOL } from "@/lib/money";
 import { todayISO } from "@/lib/utils";
 import { latestRates } from "@/lib/services/rates";
 import { PageHeader, EmptyState } from "@/components/page-header";
@@ -37,7 +37,7 @@ export default async function CurrenciesPage() {
               <span className="text-sm font-semibold">{r.currency} <span className="text-muted-foreground">{CURRENCY_SYMBOL[r.currency]}</span></span>
               <Badge variant="secondary">{r.source}</Badge>
             </div>
-            <div className="mt-3 text-2xl font-semibold tabular">{formatNumber(r.rate, locale, 4)}</div>
+            <div className="mt-3 text-2xl font-semibold tabular">{formatRate(r.rate, locale)}</div>
             <div className="text-xs text-muted-foreground">{r.date}</div>
           </Card>
         ))}
@@ -50,7 +50,7 @@ export default async function CurrenciesPage() {
               <THead><TR><TH>{t.common.date}</TH><TH>{t.common.currency}</TH><TH className="text-right">{t.common.rate}</TH><TH>{t.finance.source}</TH></TR></THead>
               <TBody>
                 {data.history.map((r) => (
-                  <TR key={r.id}><TD className="tabular">{r.date}</TD><TD>{r.currency}</TD><TD className="text-right tabular">{formatNumber(r.rate, locale, 4)}</TD><TD className="text-muted-foreground">{r.source}</TD></TR>
+                  <TR key={r.id}><TD className="tabular">{r.date}</TD><TD>{r.currency}</TD><TD className="text-right tabular">{formatRate(r.rate, locale)}</TD><TD className="text-muted-foreground">{r.source}</TD></TR>
                 ))}
               </TBody>
             </Table>

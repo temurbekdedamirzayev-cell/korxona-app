@@ -47,6 +47,11 @@ const CURRENCY_WORDS: [RegExp, string][] = [
   [/\$|usd|dollar|доллар/i, "USD"],
   [/€|eur|евро|yevro/i, "EUR"],
   [/₽|rub|рубл/i, "RUB"],
+  [/₸|kzt|tenge|тенге|теңге/i, "KZT"],
+  [/¥|cny|yuan|юан/i, "CNY"],
+  [/aed|dirham|дирхам/i, "AED"],
+  [/₺|try\b|lira|лир/i, "TRY"],
+  [/£|gbp|funt|фунт/i, "GBP"],
   [/so'm|som\b|сум|uzs/i, "UZS"],
 ];
 
@@ -85,8 +90,8 @@ export function parseCommandRules(text: string): ParsedCommand {
     const description = text
       .replace(/[+\-]/, "")
       .replace(/(\d[\d\s.,]*)\s*(?:(mln|million|млн|миллион|ming|тыс|k|к|mlrd|млрд)(?!\p{L}))?/iu, "")
-      .replace(new RegExp(`\\b(${[...INCOME_WORDS, ...EXPENSE_WORDS].filter((w) => w.length > 1).join("|")})\\w*`, "gi"), "")
-      .replace(/\$|€|₽|usd|eur|rub|so'm|сум|uzs/gi, "")
+      .replace(new RegExp(`(?<![\\p{L}'])(${[...INCOME_WORDS, ...EXPENSE_WORDS].filter((w) => w.length > 1).join("|")})[\\p{L}']*`, "giu"), "")
+      .replace(/\$|€|₽|₸|¥|£|₺|\b(usd|eur|rub|kzt|cny|aed|try|gbp|uzs)\b|so'm|сум|тенге|tenge|dirham|дирхам|yuan|юан/gi, "")
       .replace(/\s+/g, " ")
       .trim();
     return { intent: "add_transaction", type: isExpense && !isIncome ? "expense" : "income", amount, currency, description, account: null };

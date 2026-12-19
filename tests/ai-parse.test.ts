@@ -41,3 +41,21 @@ describe("parseCommandRules", () => {
     expect(parseCommandRules("bu oy natijalar qanday?").intent).toBe("question");
   });
 });
+
+describe("parseCommandRules — more currencies", () => {
+  it.each([
+    ["expense 2500 aed customs service", "AED", "customs service"],
+    ["доход 900000 тенге комиссия", "KZT", "комиссия"],
+    ["chiqim 300 yuan namuna", "CNY", "namuna"],
+    ["chiqim 120 000 so'm taksi", "UZS", "taksi"],
+  ])("%s", (text, currency, description) => {
+    expect(parseCommandRules(text)).toMatchObject({ intent: "add_transaction", currency, description });
+  });
+});
+
+describe("parseCommandRules — Cyrillic descriptions", () => {
+  it("strips Russian verbs", () => {
+    expect(parseCommandRules("расход 2.5 млн газ")).toMatchObject({ type: "expense", amount: 2_500_000, description: "газ" });
+    expect(parseCommandRules("оплатили 300 000 интернет")).toMatchObject({ type: "expense", description: "интернет" });
+  });
+});

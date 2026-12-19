@@ -7,7 +7,7 @@ import { assertFeature } from "@/lib/services/billing";
 import { audit } from "@/lib/services/audit";
 import { AppError } from "@/lib/errors";
 import { analyzeBusiness, categorizeUncategorized, detectAnomalies, logAi, parseCommand } from "@/lib/services/ai";
-import { createTransaction } from "@/lib/services/accounting";
+import { postCommandTransaction } from "@/lib/services/accounting";
 import { moneyPosition } from "@/lib/services/reports";
 import { formatMoney } from "@/lib/money";
 import { addDaysISO, startOfMonthISO, todayISO } from "@/lib/utils";
@@ -28,15 +28,7 @@ export const aiCommandAction = tenantAction(
     if (cmd.intent === "add_transaction") {
       if (!ctx.permissions.has("transactions.create")) throw new AppError("errors.forbidden");
       if (ctx.readOnly) throw new AppError("errors.readOnly");
-      const currency = cmd.currency ?? ctx.baseCurrency;
-      const accounts = await tx
-        .select()
-        .from(schema.accounts)
-        .where(and(eq(schema.accounts.companyId, ctx.companyId), eq(schema.accounts.currency, currency), eq(schema.accounts.isArchived, false)))
-        .orderBy(asc(schema.accounts.createdAt));
-      const acc = accounts.find((a) => a.type === (cmd.account === "bank" ? "bank" : "cash")) ?? accounts[0];
-      if (!acc) throw new AppError("errors.notFound", currency);
-      const row = await createTransaction(tx, ctx, { type: cmd.type, date: today, accountId: acc.id, amount: cmd.amount, description: cmd.description || null, source: "ai" });
+      const { row, acc } = await postCommandTransaction(tx, ctx, cmd, today, "ai");
       const [cat] = row.categoryId ? await tx.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.id, row.categoryId)) : [];
       await audit(tx, ctx, "create", "transaction", row.id, { via: "ai", text });
       const md = `✅ **${t.ai.created}**\n- ${cmd.type === "income" ? t.finance.income : t.finance.expense}: **${formatMoney(row.amount, row.currency, locale)}**\n- ${t.finance.account}: ${acc.name}\n- ${t.finance.category}: ${cat?.name ?? t.reports.uncategorized}\n- ${t.common.description}: ${row.description ?? "—"}`;

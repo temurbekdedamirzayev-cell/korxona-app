@@ -25,6 +25,13 @@ export function formatMoney(value: string | number, currency = "UZS", locale = "
   return `${formatted} ${CURRENCY_SYMBOL[currency] ?? currency}`;
 }
 
+/** Exchange rates: 4 decimals for normal rates, 6 significant digits for tiny ones (1 UZS in USD). */
+export function formatRate(value: string | number, locale = "uz") {
+  const v = num(value);
+  const opts: Intl.NumberFormatOptions = Math.abs(v) >= 1 ? { maximumFractionDigits: 4 } : { maximumSignificantDigits: 6 };
+  return new Intl.NumberFormat(LOCALE_MAP[locale] ?? "en-US", opts).format(v);
+}
+
 export function formatNumber(value: string | number, locale = "uz", digits = 3) {
   return new Intl.NumberFormat(LOCALE_MAP[locale] ?? "en-US", { maximumFractionDigits: digits }).format(num(value));
 }

@@ -34,11 +34,26 @@ export async function latestRates(tx: Tx, companyId: string) {
 export async function upsertRate(tx: Tx, companyId: string, currency: string, rate: number, date: string, source = "manual") {
   await tx
     .insert(schema.exchangeRates)
-    .values({ companyId, currency, rate: rate.toFixed(6), date, source })
+    .values({ companyId, currency, rate: rate.toFixed(12), date, source })
     .onConflictDoUpdate({
       target: [schema.exchangeRates.companyId, schema.exchangeRates.currency, schema.exchangeRates.date],
-      set: { rate: rate.toFixed(6), source },
+      set: { rate: rate.toFixed(12), source },
     });
+}
+
+/**
+ * CBU rates re-expressed in the company's base currency: for a UZS company they are
+ * used as-is, for any other base they become cross rates (X→base = X→UZS / base→UZS)
+ * and UZS itself is added (1 / base→UZS).
+ */
+export function crossRates(cbu: { currency: string; rate: number; date: string }[], base: string) {
+  if (base === "UZS") return cbu;
+  const b = cbu.find((r) => r.currency === base);
+  if (!b) return [];
+  return [
+    { currency: "UZS", rate: 1 / b.rate, date: b.date },
+    ...cbu.filter((r) => r.currency !== base).map((r) => ({ currency: r.currency, rate: r.rate / b.rate, date: r.date })),
+  ];
 }
 
 /** Official rates of the Central Bank of Uzbekistan (base UZS). */

@@ -8,7 +8,7 @@ import { AppError, translate } from "@/lib/errors";
 import { formatMoney, formatNumber } from "@/lib/money";
 import { startOfMonthISO, todayISO, addDaysISO, endOfMonthISO } from "@/lib/utils";
 import { subscriptionState } from "./billing-state";
-import { createTransaction } from "./accounting";
+import { postCommandTransaction } from "./accounting";
 import { parseCommand, analyzeBusiness } from "./ai";
 import { moneyPosition, profitAndLoss, type Range } from "./reports";
 
@@ -155,22 +155,7 @@ export async function handleUpdate(botId: string, secretHeader: string | null, u
         return { status: 200 };
       }
       const created = await withTenant(ctx.companyId, async (tx) => {
-        const currency = cmd.currency ?? ctx.baseCurrency;
-        const accounts = await tx
-          .select()
-          .from(schema.accounts)
-          .where(and(eq(schema.accounts.companyId, ctx.companyId), eq(schema.accounts.currency, currency), eq(schema.accounts.isArchived, false)))
-          .orderBy(asc(schema.accounts.createdAt));
-        const acc = accounts.find((a) => a.type === (cmd.account === "bank" ? "bank" : "cash")) ?? accounts[0];
-        if (!acc) throw new AppError("errors.notFound", currency);
-        const row = await createTransaction(tx, ctx, {
-          type: cmd.type,
-          date: today,
-          accountId: acc.id,
-          amount: cmd.amount,
-          description: cmd.description || null,
-          source: "telegram",
-        });
+        const { row, acc } = await postCommandTransaction(tx, ctx, cmd, today, "telegram");
         const cat = row.categoryId
           ? (await tx.select({ name: schema.categories.name }).from(schema.categories).where(eq(schema.categories.id, row.categoryId)))[0]?.name
           : null;

@@ -5,7 +5,7 @@
  * policies (see drizzle/rls.sql) restrict rows to `current_setting('app.company_id')`.
  * Global tables: users, sessions, plans.
  *
- * Money: numeric(18,2); quantities numeric(18,3); exchange rates numeric(18,6).
+ * Money: numeric(18,2); quantities numeric(18,3); exchange rates numeric(24,12) (so 1 UZS in USD keeps 8 significant digits).
  * `amount_base` columns store the value converted to the company's base currency
  * at the moment of the operation so that reports never need historical rate lookups.
  */
@@ -13,6 +13,7 @@ import {
   pgTable,
   pgEnum,
   uuid,
+  bigserial,
   text,
   varchar,
   timestamp,
@@ -34,7 +35,7 @@ const companyId = () =>
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const money = (name: string) => numeric(name, { precision: 18, scale: 2 });
 const qty = (name: string) => numeric(name, { precision: 18, scale: 3 });
-const rate = (name: string) => numeric(name, { precision: 18, scale: 6 });
+const rate = (name: string) => numeric(name, { precision: 24, scale: 12 });
 
 // ───────────────────────────── Enums ─────────────────────────────
 export const roleEnum = pgEnum("member_role", ["owner", "admin", "accountant", "manager", "employee"]);
@@ -324,9 +325,11 @@ export const stockMovements = pgTable(
     refId: uuid("ref_id"),
     note: text("note"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    /** insertion order — movements of one day share a timestamp, this keeps history deterministic */
+    seq: bigserial("seq", { mode: "number" }).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("stock_movements_product_idx").on(t.productId, t.createdAt), index("stock_movements_company_idx").on(t.companyId, t.date)],
+  (t) => [index("stock_movements_product_idx").on(t.productId, t.seq), index("stock_movements_company_idx").on(t.companyId, t.date)],
 );
 
 export const sales = pgTable(

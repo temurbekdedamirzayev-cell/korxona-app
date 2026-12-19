@@ -27,7 +27,7 @@ export default async function MovementsPage(props: PageProps<"/inventory/movemen
       .from(schema.stockMovements)
       .innerJoin(schema.products, eq(schema.products.id, schema.stockMovements.productId))
       .where(and(...w))
-      .orderBy(desc(schema.stockMovements.date), desc(schema.stockMovements.createdAt))
+      .orderBy(desc(schema.stockMovements.date), desc(schema.stockMovements.seq))
       .limit(PAGE)
       .offset((page - 1) * PAGE);
     const [{ n }] = (await tx.select({ n: count() }).from(schema.stockMovements).where(and(...w))) as [{ n: number }];

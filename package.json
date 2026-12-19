@@ -11,7 +11,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sim": "tsx --conditions=react-server scripts/simulate-businesses.ts"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.3.5",
