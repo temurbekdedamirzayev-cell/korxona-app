@@ -58,7 +58,9 @@ export default async function DashboardPage(props: PageProps<"/dashboard">) {
   const chartData = data.series.map((s) => ({ ...s, label: dateFmt.format(new Date(s.bucket + "T00:00:00")) }));
   const expensePie = [
     ...(data.pnl.cogs > 0 ? [{ name: t.reports.cogs, value: data.pnl.cogs, color: "var(--chart-5)" }] : []),
-    ...(data.pnl.productionLoss > 0 ? [{ name: t.reports.productionLoss, value: data.pnl.productionLoss, color: "var(--chart-4)" }] : []),
+    ...(data.pnl.productionLoss + data.pnl.defectLoss - data.pnl.recoveries > 0
+      ? [{ name: t.reports.lossesNet, value: data.pnl.productionLoss + data.pnl.defectLoss - data.pnl.recoveries, color: "var(--chart-4)" }]
+      : []),
     ...(data.pnl.payroll > 0 ? [{ name: t.reports.payrollExpenses, value: data.pnl.payroll, color: "var(--chart-3)" }] : []),
     ...data.pnl.expenseByCat.map((c) => ({ name: c.name ?? t.reports.uncategorized, value: c.total, color: c.color })),
   ].slice(0, 8);

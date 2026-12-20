@@ -4,7 +4,7 @@ import type { Dict } from "@/lib/i18n";
 export type NavIcon =
   | "dashboard" | "transactions" | "accounts" | "categories" | "currencies" | "counterparties"
   | "products" | "movements" | "sales" | "purchases" | "production" | "employees" | "payroll"
-  | "advances" | "reports" | "ai" | "company" | "members" | "billing" | "telegram" | "audit" | "admin" | "branches" | "transfers" | "checks";
+  | "advances" | "reports" | "ai" | "company" | "members" | "billing" | "telegram" | "audit" | "admin" | "branches" | "transfers" | "checks" | "charges";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavGroup = { label: string | null; items: NavItem[] };
@@ -46,6 +46,7 @@ export function buildNav(t: Dict, perms: Set<Permission>, isSuperAdmin: boolean)
         { href: "/hr/employees", label: t.nav.employees, icon: "employees", perm: "hr.view" },
         { href: "/hr/payroll", label: t.nav.payroll, icon: "payroll", perm: "payroll.manage" },
         { href: "/hr/advances", label: t.nav.advances, icon: "advances", perm: "payroll.manage" },
+        { href: "/hr/charges", label: t.nav.charges, icon: "charges", perm: "payroll.manage" },
       ],
     },
     {

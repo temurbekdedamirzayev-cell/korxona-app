@@ -11,6 +11,7 @@ import { getRate } from "./rates";
  *  - Revenue = sales (at sale date) + "P&L" income transactions
  *  - COGS = average cost of goods sold
  *  - Production losses = raw materials written off (net of surpluses) by daily production checks
+ *  - Defects = defective / spoiled goods written off; recoveries = damages charged to employees (they reduce losses)
  *  - Operating expenses = "P&L" expense transactions
  *  - Payroll = accrued gross of approved/paid payroll runs (by period end)
  * A "P&L" transaction is one entered directly (manual / telegram / ai) that is not a
@@ -35,9 +36,14 @@ export async function profitAndLoss(tx: Tx, companyId: string, r: Range) {
   const payroll = await tx.execute<{ gross: string }>(sql`
       select coalesce(sum(total_gross),0) gross from payroll_runs
       where company_id = ${companyId} and status in ('approved','paid') and period_end between ${r.from} and ${r.to}`);
-  const loss = await tx.execute<{ loss: string }>(sql`
-      select coalesce(sum(case when type='out' then total_cost else -total_cost end),0) loss from stock_movements
-      where company_id = ${companyId} and reason = 'production_check' and date between ${r.from} and ${r.to}`);
+  const loss = await tx.execute<{ loss: string; defect: string }>(sql`
+      select coalesce(sum(case when reason='production_check' then case when type='out' then total_cost else -total_cost end else 0 end),0) loss,
+             coalesce(sum(case when reason='defect' then total_cost else 0 end),0) defect
+      from stock_movements
+      where company_id = ${companyId} and reason in ('production_check','defect') and date between ${r.from} and ${r.to}`);
+  const rec = await tx.execute<{ rec: string }>(sql`
+      select coalesce(sum(amount - cancelled),0) rec from employee_charges
+      where company_id = ${companyId} and date between ${r.from} and ${r.to}`);
   const s = sales.rows[0]!;
   const incomeByCat = txs.rows.filter((x) => x.type === "income").map((x) => ({ ...x, total: num(x.total) }));
   const expenseByCat = txs.rows.filter((x) => x.type === "expense").map((x) => ({ ...x, total: num(x.total) }));
@@ -47,15 +53,21 @@ export async function profitAndLoss(tx: Tx, companyId: string, r: Range) {
   const opex = expenseByCat.reduce((a, b) => a + b.total, 0);
   const payrollGross = num(payroll.rows[0]!.gross);
   const productionLoss = num(loss.rows[0]!.loss);
+  const defectLoss = num(loss.rows[0]!.defect);
+  const recoveries = num(rec.rows[0]!.rec);
   const revenue = salesRevenue + otherIncome;
-  const grossProfit = revenue - cogs - productionLoss;
-  const expenses = cogs + productionLoss + opex + payrollGross;
+  // losses are shown net of what is recovered from the employees responsible
+  const losses = productionLoss + defectLoss - recoveries;
+  const grossProfit = revenue - cogs - losses;
+  const expenses = cogs + losses + opex + payrollGross;
   return {
     salesRevenue: round2(salesRevenue),
     otherIncome: round2(otherIncome),
     revenue: round2(revenue),
     cogs: round2(cogs),
     productionLoss: round2(productionLoss),
+    defectLoss: round2(defectLoss),
+    recoveries: round2(recoveries),
     grossProfit: round2(grossProfit),
     opex: round2(opex),
     payroll: round2(payrollGross),
@@ -114,12 +126,14 @@ export async function revenueExpenseSeries(tx: Tx, companyId: string, r: Range, 
     p as (select date_trunc(${unit}, period_end)::date b, sum(total_gross) g from payroll_runs
           where company_id = ${companyId} and status in ('approved','paid') and period_end between ${r.from} and ${r.to} group by 1),
     l as (select date_trunc(${unit}, date)::date b, sum(case when type='out' then total_cost else -total_cost end) loss from stock_movements
-          where company_id = ${companyId} and reason = 'production_check' and date between ${r.from} and ${r.to} group by 1)
+          where company_id = ${companyId} and reason in ('production_check','defect') and date between ${r.from} and ${r.to} group by 1),
+    c as (select date_trunc(${unit}, date)::date b, sum(amount - cancelled) rec from employee_charges
+          where company_id = ${companyId} and date between ${r.from} and ${r.to} group by 1)
     select buckets.b::text bucket,
       coalesce(s.rev,0) + coalesce(t.inc,0) revenue,
-      coalesce(s.cogs,0) + coalesce(l.loss,0) + coalesce(t.exp,0) + coalesce(p.g,0) expenses,
+      coalesce(s.cogs,0) + coalesce(l.loss,0) - coalesce(c.rec,0) + coalesce(t.exp,0) + coalesce(p.g,0) expenses,
       coalesce(s.rev,0) sales
-    from buckets left join s on s.b = buckets.b left join t on t.b = buckets.b left join p on p.b = buckets.b left join l on l.b = buckets.b
+    from buckets left join s on s.b = buckets.b left join t on t.b = buckets.b left join p on p.b = buckets.b left join l on l.b = buckets.b left join c on c.b = buckets.b
     order by buckets.b`);
   return res.rows.map((x) => ({ bucket: x.bucket, revenue: num(x.revenue), expenses: num(x.expenses), sales: num(x.sales) }));
 }
@@ -214,7 +228,7 @@ export async function inventoryReport(tx: Tx, companyId: string, r: Range) {
 
 export type BranchProfitRow = {
   branchId: string | null; name: string | null; kind: string | null;
-  salesRevenue: number; cogs: number; productionLoss: number; otherIncome: number; opex: number; payroll: number; netProfit: number;
+  salesRevenue: number; cogs: number; productionLoss: number; defectLoss: number; recoveries: number; otherIncome: number; opex: number; payroll: number; netProfit: number;
 };
 
 /**
@@ -225,7 +239,7 @@ export type BranchProfitRow = {
  * company total.
  */
 export async function branchProfit(tx: Tx, companyId: string, r: Range): Promise<BranchProfitRow[]> {
-  const res = await tx.execute<{ branch_id: string | null; sales: string; cogs: string; loss: string; inc: string; exp: string; pay: string }>(sql`
+  const res = await tx.execute<{ branch_id: string | null; sales: string; cogs: string; loss: string; defect: string; rec: string; inc: string; exp: string; pay: string }>(sql`
     with s as (select branch_id, sum(total_base) sales, sum(cost_base) cogs from sales
                where company_id = ${companyId} and date between ${r.from} and ${r.to} group by branch_id),
     t as (select t.branch_id,
@@ -236,25 +250,31 @@ export async function branchProfit(tx: Tx, companyId: string, r: Range): Promise
     p as (select pi.branch_id, sum(pi.gross) pay from payroll_items pi join payroll_runs pr on pr.id = pi.payroll_run_id
           where pr.company_id = ${companyId} and pr.status in ('approved','paid') and pr.period_end between ${r.from} and ${r.to}
           group by pi.branch_id),
-    l as (select branch_id, sum(case when type='out' then total_cost else -total_cost end) loss from stock_movements
-          where company_id = ${companyId} and reason = 'production_check' and date between ${r.from} and ${r.to} group by branch_id),
-    k as (select branch_id from s union select branch_id from t union select branch_id from p union select branch_id from l)
-    select k.branch_id, coalesce(s.sales,0) sales, coalesce(s.cogs,0) cogs, coalesce(l.loss,0) loss, coalesce(t.inc,0) inc, coalesce(t.exp,0) exp, coalesce(p.pay,0) pay
+    l as (select branch_id,
+            sum(case when reason='production_check' then case when type='out' then total_cost else -total_cost end else 0 end) loss,
+            sum(case when reason='defect' then total_cost else 0 end) defect
+          from stock_movements
+          where company_id = ${companyId} and reason in ('production_check','defect') and date between ${r.from} and ${r.to} group by branch_id),
+    c as (select branch_id, sum(amount - cancelled) rec from employee_charges
+          where company_id = ${companyId} and date between ${r.from} and ${r.to} group by branch_id),
+    k as (select branch_id from s union select branch_id from t union select branch_id from p union select branch_id from l union select branch_id from c)
+    select k.branch_id, coalesce(s.sales,0) sales, coalesce(s.cogs,0) cogs, coalesce(l.loss,0) loss, coalesce(l.defect,0) defect, coalesce(c.rec,0) rec, coalesce(t.inc,0) inc, coalesce(t.exp,0) exp, coalesce(p.pay,0) pay
     from k left join s on s.branch_id is not distinct from k.branch_id
            left join t on t.branch_id is not distinct from k.branch_id
            left join p on p.branch_id is not distinct from k.branch_id
-           left join l on l.branch_id is not distinct from k.branch_id`);
+           left join l on l.branch_id is not distinct from k.branch_id
+           left join c on c.branch_id is not distinct from k.branch_id`);
   const branches = await tx.execute<{ id: string; name: string; kind: string }>(
     sql`select id, name, kind from branches where company_id = ${companyId} order by created_at, name`,
   );
   const byId = new Map(res.rows.map((x) => [x.branch_id, x]));
   const row = (id: string | null, name: string | null, kind: string | null): BranchProfitRow => {
     const x = byId.get(id);
-    const salesRevenue = num(x?.sales ?? 0), cogs = num(x?.cogs ?? 0), productionLoss = num(x?.loss ?? 0), otherIncome = num(x?.inc ?? 0), opex = num(x?.exp ?? 0), payroll = num(x?.pay ?? 0);
+    const salesRevenue = num(x?.sales ?? 0), cogs = num(x?.cogs ?? 0), productionLoss = num(x?.loss ?? 0), defectLoss = num(x?.defect ?? 0), recoveries = num(x?.rec ?? 0), otherIncome = num(x?.inc ?? 0), opex = num(x?.exp ?? 0), payroll = num(x?.pay ?? 0);
     return {
       branchId: id, name, kind,
-      salesRevenue: round2(salesRevenue), cogs: round2(cogs), productionLoss: round2(productionLoss), otherIncome: round2(otherIncome), opex: round2(opex), payroll: round2(payroll),
-      netProfit: round2(salesRevenue + otherIncome - cogs - productionLoss - opex - payroll),
+      salesRevenue: round2(salesRevenue), cogs: round2(cogs), productionLoss: round2(productionLoss), defectLoss: round2(defectLoss), recoveries: round2(recoveries), otherIncome: round2(otherIncome), opex: round2(opex), payroll: round2(payroll),
+      netProfit: round2(salesRevenue + otherIncome - cogs - productionLoss - defectLoss + recoveries - opex - payroll),
     };
   };
   const out = branches.rows.map((b) => row(b.id, b.name, b.kind));

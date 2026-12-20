@@ -69,9 +69,9 @@ is visible in *Settings → Members*. Super admin is a separate platform flag on
 | SaaS | `companies`, `plans` (prices + limits JSON), `subscriptions`, `billing_payments` |
 | Finance | `accounts` (cash/bank/card, any currency), `categories` (income/expense, keywords, system keys), `counterparties`, `transactions` (amount, currency, rate, amount_base, transfer leg, source, ref to documents), `exchange_rates` |
 | Branches | `branches` (production / trade / warehouse), `branch_stock` (quantity per branch × product), `stock_transfers` / `stock_transfer_items` |
-| Production control | `product_recipes` (materials per 1 unit of a finished product), `production_checks` / `production_check_items` (end-of-day count of a workshop) |
+| Production control | `product_recipes` (materials per 1 unit of a finished product), `production_checks` / `production_check_items` (end-of-day count of a workshop), `production_defects` (defective / spoiled goods written off at the check, with the employee at fault) |
 | Inventory | `products` (goods/raw material, cached company `quantity` + moving-average `avg_cost`, min stock), `stock_movements` (every in/out with unit cost, branch and branch balance), `sales`/`sale_items`, `purchases`/`purchase_items`, `productions`/`production_inputs` |
-| HR | `employees` (monthly/daily salary), `salary_advances`, `payroll_runs`, `payroll_items` |
+| HR | `employees` (monthly/daily salary, full-liability flag), `salary_advances`, `payroll_runs`, `payroll_items`, `employee_charges` (damages recovered from employees), `employee_charge_deductions` (what each payroll deducted from each charge) |
 | Platform | `audit_logs`, `notifications`, `telegram_bots` (token AES-256-GCM encrypted), `telegram_links`, `ai_requests`, `counters` (document numbering) |
 
 Money is `numeric(18,2)`, quantities `numeric(18,3)`, rates `numeric(18,6)`. Every monetary row
@@ -100,6 +100,18 @@ never depend on today's rate.
   cost (`production_check` movements), and the net amount appears in P&L as production losses (company
   and per branch). One check per workshop and day; a day can only be closed when the workshop has no
   later-dated movements, and a day left open rolls its difference into the next check.
+  Defective or spoiled goods are entered at the check: they leave the stock first (`defect`
+  movements, at average cost) and the count is compared with the book after them. Each defect can be
+  attributed to an employee and charged to them; part or all of the day's shortage can be charged to
+  the employee responsible for the workshop.
+* **Damages recovered from employees** (Labour Code of Uzbekistan): without a full-liability contract
+  a charge may not exceed the average monthly wage (art. 340: mean gross of the last six approved
+  payrolls, else the contractual salary); with one, the whole damage (art. 341–342). A charge is
+  deducted from the wage only with the employee's written consent (art. 269); a payroll deducts the
+  consented charges after advances, oldest first and in parts, so that all deductions stay within 50 %
+  of the gross (art. 270). The allocation is written on approval with the charges locked. A charge can
+  be forgiven (its open part is cancelled). In P&L, defects are a loss and charges (less cancellations)
+  are recoveries that reduce losses, company-wide and per branch.
 * **Wholesale credit:** a counterparty may have a credit limit and payment term. A sale's unpaid part
   is rejected when debt + unpaid would exceed the limit; the counterparty row is locked, so two
   concurrent sales cannot both pass. Receivables aging applies payments made at the sale to that

@@ -5,6 +5,7 @@ import { AppError } from "@/lib/errors";
 import { num, round2, toDb } from "@/lib/money";
 import { accountBalances, createTransaction, systemCategory, type SvcCtx } from "./accounting";
 import { getRate } from "./rates";
+import { allocateCharges, deductibleCharges, deductionRoom } from "./charges";
 
 export function computeGross(p: {
   salaryType: "monthly" | "daily";
@@ -51,6 +52,19 @@ function pickAdvances<T extends { amount: string }>(advances: T[], payable: numb
   return { picked, sum: round2(sum) };
 }
 
+/**
+ * Deductions of one payroll item: manual deduction, then advances (whole, oldest first),
+ * then consented damages within the 50 % limit (Labour Code art. 270), oldest first and
+ * in parts if needed.
+ */
+async function itemDeductions(tx: Tx, companyId: string, employeeId: string, gross: number, deduction: number, upTo: string, lock = false) {
+  const payable = Math.max(0, gross - deduction);
+  const adv = pickAdvances(await pendingAdvances(tx, companyId, employeeId, upTo), payable);
+  const room = deductionRoom(gross, deduction + adv.sum, payable - adv.sum);
+  const ch = allocateCharges(await deductibleCharges(tx, companyId, employeeId, upTo, lock), room);
+  return { payable, adv, ch, net: round2(payable - adv.sum - ch.sum) };
+}
+
 export async function createPayrollRun(
   tx: Tx,
   ctx: SvcCtx,
@@ -74,7 +88,7 @@ export async function createPayrollRun(
       workingDays: input.workingDays,
       bonus: 0,
     });
-    const adv = pickAdvances(await pendingAdvances(tx, ctx.companyId, e.id, input.periodEnd), gross);
+    const d = await itemDeductions(tx, ctx.companyId, e.id, gross, 0, input.periodEnd);
     await tx.insert(schema.payrollItems).values({
       companyId: ctx.companyId,
       payrollRunId: run!.id,
@@ -84,8 +98,9 @@ export async function createPayrollRun(
       salaryAmount: e.salaryAmount,
       daysWorked: String(input.workingDays),
       gross: toDb(gross),
-      advancesDeducted: toDb(adv.sum),
-      net: toDb(round2(gross - adv.sum)),
+      advancesDeducted: toDb(d.adv.sum),
+      chargesDeducted: toDb(d.ch.sum),
+      net: toDb(d.net),
     });
   }
   await recalcTotals(tx, run!.id);
@@ -122,8 +137,7 @@ export async function updatePayrollItem(
     workingDays: run.workingDays,
     bonus: input.bonus,
   });
-  const payable = Math.max(0, gross - input.deduction);
-  const adv = pickAdvances(await pendingAdvances(tx, ctx.companyId, item.employeeId, run.periodEnd), payable);
+  const d = await itemDeductions(tx, ctx.companyId, item.employeeId, gross, input.deduction, run.periodEnd);
   await tx
     .update(schema.payrollItems)
     .set({
@@ -131,27 +145,35 @@ export async function updatePayrollItem(
       bonus: toDb(input.bonus),
       deduction: toDb(input.deduction),
       gross: toDb(gross),
-      advancesDeducted: toDb(adv.sum),
-      net: toDb(round2(payable - adv.sum)),
+      advancesDeducted: toDb(d.adv.sum),
+      chargesDeducted: toDb(d.ch.sum),
+      net: toDb(d.net),
     })
     .where(eq(schema.payrollItems.id, item.id));
   await recalcTotals(tx, run.id);
 }
 
-/** Locks in the advance deductions — from here on the run is immutable. */
+/** Locks in the advance and damage deductions — from here on the run is immutable. */
 export async function approvePayrollRun(tx: Tx, ctx: SvcCtx, runId: string) {
   const run = await getRun(tx, ctx.companyId, runId);
   if (run.status !== "draft") throw new AppError("errors.forbidden");
   const items = await tx.select().from(schema.payrollItems).where(eq(schema.payrollItems.payrollRunId, run.id));
   for (const item of items) {
-    const payable = Math.max(0, num(item.gross) - num(item.deduction));
-    const adv = pickAdvances(await pendingAdvances(tx, ctx.companyId, item.employeeId, run.periodEnd), payable);
-    for (const a of adv.picked) {
+    // charges are locked: two runs approved at once cannot deduct the same damage twice
+    const d = await itemDeductions(tx, ctx.companyId, item.employeeId, num(item.gross), num(item.deduction), run.periodEnd, true);
+    for (const a of d.adv.picked) {
       await tx.update(schema.salaryAdvances).set({ payrollItemId: item.id }).where(eq(schema.salaryAdvances.id, a.id));
+    }
+    for (const a of d.ch.alloc) {
+      await tx.insert(schema.employeeChargeDeductions).values({ companyId: ctx.companyId, chargeId: a.charge.id, payrollItemId: item.id, amount: toDb(a.amount) });
+      await tx
+        .update(schema.employeeCharges)
+        .set({ deducted: sql`${schema.employeeCharges.deducted} + ${toDb(a.amount)}` })
+        .where(eq(schema.employeeCharges.id, a.charge.id));
     }
     await tx
       .update(schema.payrollItems)
-      .set({ advancesDeducted: toDb(adv.sum), net: toDb(round2(payable - adv.sum)) })
+      .set({ advancesDeducted: toDb(d.adv.sum), chargesDeducted: toDb(d.ch.sum), net: toDb(d.net) })
       .where(eq(schema.payrollItems.id, item.id));
   }
   await tx.update(schema.payrollRuns).set({ status: "approved" }).where(eq(schema.payrollRuns.id, run.id));
@@ -237,9 +259,9 @@ export async function createAdvance(
 async function recalcTotals(tx: Tx, runId: string) {
   await tx.execute(sql`
     update payroll_runs r set
-      total_gross = coalesce(s.gross, 0), total_advances = coalesce(s.adv, 0),
+      total_gross = coalesce(s.gross, 0), total_advances = coalesce(s.adv, 0), total_charges = coalesce(s.ch, 0),
       total_net = coalesce(s.net, 0), total_paid = coalesce(s.paid, 0)
-    from (select sum(gross) gross, sum(advances_deducted) adv, sum(net) net, sum(paid_amount) paid
+    from (select sum(gross) gross, sum(advances_deducted) adv, sum(charges_deducted) ch, sum(net) net, sum(paid_amount) paid
           from payroll_items where payroll_run_id = ${runId}) s
     where r.id = ${runId}`);
 }

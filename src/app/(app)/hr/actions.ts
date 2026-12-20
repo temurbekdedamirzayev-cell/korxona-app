@@ -8,6 +8,7 @@ import { assertLimit } from "@/lib/services/billing";
 import { audit } from "@/lib/services/audit";
 import { approvePayrollRun, createAdvance, createPayrollRun, payPayrollRun, updatePayrollItem } from "@/lib/services/payroll";
 import { toDb } from "@/lib/money";
+import { cancelCharge, createCharge, setChargeConsent } from "@/lib/services/charges";
 import { AppError } from "@/lib/errors";
 
 const employeeSchema = z.object({
@@ -18,6 +19,7 @@ const employeeSchema = z.object({
   salaryAmount: zNonNeg,
   hiredAt: z.string().optional().transform((v) => (v ? v : null)),
   branchId: zOptId,
+  fullLiability: zBool,
 });
 
 export const createEmployeeAction = tenantAction({ permission: "hr.manage", schema: employeeSchema }, async (input, ctx, tx) => {
@@ -77,5 +79,32 @@ export const payPayrollAction = tenantAction(
   async ({ id, accountId, date }, ctx, tx) => {
     await payPayrollRun(tx, ctx, id, accountId, date);
     await audit(tx, ctx, "pay", "payroll_run", id, { accountId, date });
+  },
+);
+
+export const createChargeAction = tenantAction(
+  {
+    permission: "payroll.manage",
+    schema: z.object({ employeeId: zId, date: zDate, reason: z.enum(["shortage", "defect", "other"]), amount: zPos, consent: zBool, note: zOptText(300) }),
+  },
+  async (input, ctx, tx) => {
+    const c = await createCharge(tx, ctx, input);
+    await audit(tx, ctx, "create", "employee_charge", c.id, input);
+  },
+);
+
+export const setChargeConsentAction = tenantAction(
+  { permission: "payroll.manage", schema: z.object({ id: zId }) },
+  async ({ id }, ctx, tx) => {
+    await setChargeConsent(tx, ctx, id, true);
+    await audit(tx, ctx, "consent", "employee_charge", id, {});
+  },
+);
+
+export const cancelChargeAction = tenantAction(
+  { permission: "payroll.manage", schema: z.object({ id: zId }) },
+  async ({ id }, ctx, tx) => {
+    const amount = await cancelCharge(tx, ctx, id);
+    await audit(tx, ctx, "cancel", "employee_charge", id, { amount });
   },
 );

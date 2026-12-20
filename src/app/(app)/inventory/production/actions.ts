@@ -1,6 +1,6 @@
 "use server";
 import { z } from "zod";
-import { tenantAction, zDate, zId, zNonNeg, zOptText, zPos } from "@/lib/action";
+import { tenantAction, zBool, zDate, zId, zNonNeg, zOptId, zOptNonNeg, zOptText, zPos } from "@/lib/action";
 import { audit } from "@/lib/services/audit";
 import { createProductionCheck, productionDayReview, setRecipe, type DayReview } from "@/lib/services/production";
 
@@ -31,11 +31,26 @@ export const createProductionCheckAction = tenantAction(
       branchId: zId,
       date: zDate,
       items: z.array(z.object({ productId: zId, counted: zNonNeg })).max(500),
+      defectsJson: z
+        .array(z.object({ productId: zId, quantity: zPos, employeeId: z.string().uuid().nullable(), charge: z.enum(["none", "consent", "pending"]), note: z.string().max(300).nullable() }))
+        .max(200)
+        .default([]),
+      responsibleId: zOptId,
+      shortageAmount: zOptNonNeg,
+      shortageConsent: zBool,
       note: zOptText(500),
     }),
   },
   async (input, ctx, tx) => {
-    const check = await createProductionCheck(tx, ctx, { branchId: input.branchId, date: input.date, counts: input.items, note: input.note });
+    const check = await createProductionCheck(tx, ctx, {
+      branchId: input.branchId,
+      date: input.date,
+      counts: input.items,
+      defects: input.defectsJson,
+      responsibleId: input.responsibleId,
+      shortageCharge: input.shortageAmount ? { amount: input.shortageAmount, consent: input.shortageConsent } : null,
+      note: input.note,
+    });
     await audit(tx, ctx, "create", "production_check", check.id, { number: check.number, date: check.date, varianceCost: check.varianceCost });
     return { id: check.id };
   },

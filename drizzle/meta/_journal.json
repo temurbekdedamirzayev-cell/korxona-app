@@ -50,6 +50,13 @@
       "when": 1797753390515,
       "tag": "0006_production_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797764954195,
+      "tag": "0007_employee_charges",
+      "breakpoints": true
     }
   ]
 }

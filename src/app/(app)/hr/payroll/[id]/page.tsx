@@ -52,7 +52,7 @@ export default async function PayrollRunPage(props: PageProps<"/hr/payroll/[id]"
             <TR>
               <TH>{t.hr.fullName}</TH><TH>{t.hr.salaryType}</TH><TH className="text-right">{t.hr.salaryAmount}</TH>
               {draft ? <TH>{t.hr.daysWorked} · {t.hr.bonus} · {t.hr.deduction}</TH> : <><TH className="text-right">{t.hr.daysWorked}</TH><TH className="text-right">{t.hr.bonus}</TH><TH className="text-right">{t.hr.deduction}</TH></>}
-              <TH className="text-right">{t.hr.gross}</TH><TH className="text-right">{t.hr.advancesDeducted}</TH><TH className="text-right">{t.hr.net}</TH><TH className="text-right">{t.hr.paid}</TH>
+              <TH className="text-right">{t.hr.gross}</TH><TH className="text-right">{t.hr.advancesDeducted}</TH><TH className="text-right">{t.hr.chargesDeducted}</TH><TH className="text-right">{t.hr.net}</TH><TH className="text-right">{t.hr.paid}</TH>
             </TR>
           </THead>
           <TBody>
@@ -72,6 +72,7 @@ export default async function PayrollRunPage(props: PageProps<"/hr/payroll/[id]"
                 )}
                 <TD className="text-right tabular">{m(i.gross)}</TD>
                 <TD className="text-right tabular text-warning">{num(i.advancesDeducted) ? `−${m(i.advancesDeducted)}` : "—"}</TD>
+                <TD className="text-right tabular text-destructive">{num(i.chargesDeducted) ? `−${m(i.chargesDeducted)}` : "—"}</TD>
                 <TD className="text-right font-semibold tabular">{m(i.net)}</TD>
                 <TD className="text-right tabular text-success">{num(i.paidAmount) ? m(i.paidAmount) : "—"}</TD>
               </TR>
@@ -82,6 +83,7 @@ export default async function PayrollRunPage(props: PageProps<"/hr/payroll/[id]"
               <TD colSpan={draft ? 4 : 6}>{t.common.total}</TD>
               <TD className="text-right tabular">{m(run.totalGross)}</TD>
               <TD className="text-right tabular">{m(run.totalAdvances)}</TD>
+              <TD className="text-right tabular">{m(run.totalCharges)}</TD>
               <TD className="text-right tabular">{m(run.totalNet)}</TD>
               <TD className="text-right tabular">{m(run.totalPaid)}</TD>
             </TR>

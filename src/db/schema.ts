@@ -67,7 +67,9 @@ export const movementReasonEnum = pgEnum("movement_reason", [
   "transfer_in",
   "transfer_out",
   "production_check",
+  "defect",
 ]);
+export const chargeReasonEnum = pgEnum("charge_reason", ["shortage", "defect", "other"]);
 export const branchKindEnum = pgEnum("branch_kind", ["production", "trade", "warehouse"]);
 export const salaryTypeEnum = pgEnum("salary_type", ["monthly", "daily"]);
 export const payrollStatusEnum = pgEnum("payroll_status", ["draft", "approved", "paid"]);
@@ -527,6 +529,10 @@ export const productionChecks = pgTable(
       .notNull()
       .references(() => branches.id),
     varianceCost: money("variance_cost").notNull(),
+    /** written-off defective / spoiled goods of the day */
+    defectCost: money("defect_cost").notNull().default("0"),
+    /** employee answerable for the workshop's shortage, if any */
+    responsibleId: uuid("responsible_id").references(() => employees.id, { onDelete: "set null" }),
     note: text("note"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
@@ -548,11 +554,31 @@ export const productionCheckItems = pgTable("production_check_items", {
   consumed: qty("consumed").notNull(),
   norm: qty("norm").notNull(),
   otherOut: qty("other_out").notNull(),
+  /** defective / spoiled quantity written off by the same check */
+  defect: qty("defect").notNull().default("0"),
   book: qty("book").notNull(),
   counted: qty("counted").notNull(),
   difference: qty("difference").notNull(),
   unitCost: numeric("unit_cost", { precision: 18, scale: 4 }).notNull(),
   varianceCost: money("variance_cost").notNull(),
+});
+
+/** Defective or spoiled goods entered at the end of the day, with the employee they are attributed to. */
+export const productionDefects = pgTable("production_defects", {
+  id: id(),
+  companyId: companyId(),
+  checkId: uuid("check_id")
+    .notNull()
+    .references(() => productionChecks.id, { onDelete: "cascade" }),
+  productId: uuid("product_id")
+    .notNull()
+    .references(() => products.id),
+  quantity: qty("quantity").notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }).notNull(),
+  totalCost: money("total_cost").notNull(),
+  employeeId: uuid("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  chargeId: uuid("charge_id"),
+  note: text("note"),
 });
 
 export const stockTransfers = pgTable(
@@ -606,6 +632,8 @@ export const employees = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     /** where the employee works — payroll is charged to this branch in the branch P&L */
     branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+    /** written full material liability contract (Labour Code art. 342) — otherwise liable up to the average monthly wage */
+    fullLiability: boolean("full_liability").notNull().default(false),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
@@ -624,6 +652,7 @@ export const payrollRuns = pgTable(
     status: payrollStatusEnum("status").notNull().default("draft"),
     totalGross: money("total_gross").notNull().default("0"),
     totalAdvances: money("total_advances").notNull().default("0"),
+    totalCharges: money("total_charges").notNull().default("0"),
     totalNet: money("total_net").notNull().default("0"),
     totalPaid: money("total_paid").notNull().default("0"),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
@@ -652,11 +681,56 @@ export const payrollItems = pgTable(
     deduction: money("deduction").notNull().default("0"),
     gross: money("gross").notNull(),
     advancesDeducted: money("advances_deducted").notNull().default("0"),
+    /** damages recovered from the employee (shortages, defects) */
+    chargesDeducted: money("charges_deducted").notNull().default("0"),
     net: money("net").notNull(),
     paidAmount: money("paid_amount").notNull().default("0"),
   },
   (t) => [uniqueIndex("payroll_items_run_employee_uq").on(t.payrollRunId, t.employeeId)],
 );
+
+/**
+ * Damage the company recovers from an employee (Labour Code art. 269–270, 340–342):
+ * shortages found by a production check, defects, or anything else. Only charges with
+ * the employee's written consent are deducted from payroll, at most 50 % of the wage
+ * per payment together with other deductions; the rest carries over.
+ */
+export const employeeCharges = pgTable(
+  "employee_charges",
+  {
+    id: id(),
+    companyId: companyId(),
+    number: integer("number").notNull(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id),
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
+    date: date("date").notNull(),
+    reason: chargeReasonEnum("reason").notNull(),
+    amount: money("amount").notNull(),
+    deducted: money("deducted").notNull().default("0"),
+    /** forgiven / written off part */
+    cancelled: money("cancelled").notNull().default("0"),
+    consent: boolean("consent").notNull().default(false),
+    checkId: uuid("check_id").references(() => productionChecks.id, { onDelete: "set null" }),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("employee_charges_employee_idx").on(t.employeeId, t.date), index("employee_charges_company_date_idx").on(t.companyId, t.date)],
+);
+
+export const employeeChargeDeductions = pgTable("employee_charge_deductions", {
+  id: id(),
+  companyId: companyId(),
+  chargeId: uuid("charge_id")
+    .notNull()
+    .references(() => employeeCharges.id, { onDelete: "cascade" }),
+  payrollItemId: uuid("payroll_item_id")
+    .notNull()
+    .references(() => payrollItems.id, { onDelete: "cascade" }),
+  amount: money("amount").notNull(),
+});
 
 export const salaryAdvances = pgTable(
   "salary_advances",
@@ -778,6 +852,9 @@ export const TENANT_TABLES = [
   "product_recipes",
   "production_checks",
   "production_check_items",
+  "production_defects",
+  "employee_charges",
+  "employee_charge_deductions",
   "accounts",
   "categories",
   "counterparties",

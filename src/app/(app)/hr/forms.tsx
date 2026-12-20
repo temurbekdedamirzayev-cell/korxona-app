@@ -2,13 +2,13 @@
 import { useRouter } from "next/navigation";
 import { Plus, Pencil, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ActionForm, FormDialog, Fld, SubmitButton } from "@/components/ui/form";
+import { ActionButton, ActionForm, FormDialog, Fld, SubmitButton } from "@/components/ui/form";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import type { AccountOpt, Opt } from "../finance/forms";
-import { createAdvanceAction, createEmployeeAction, createPayrollAction, payPayrollAction, updateEmployeeAction, updatePayrollItemAction } from "./actions";
+import { cancelChargeAction, createChargeAction, setChargeConsentAction, createAdvanceAction, createEmployeeAction, createPayrollAction, payPayrollAction, updateEmployeeAction, updatePayrollItemAction } from "./actions";
 
-type Emp = { id: string; fullName: string; position: string | null; phone: string | null; salaryType: "monthly" | "daily"; salaryAmount: string; hiredAt: string | null; isActive: boolean; branchId: string | null };
+type Emp = { id: string; fullName: string; position: string | null; phone: string | null; salaryType: "monthly" | "daily"; salaryAmount: string; hiredAt: string | null; isActive: boolean; branchId: string | null; fullLiability: boolean };
 
 export function EmployeeDialog({ employee, branches = [] }: { employee?: Emp; branches?: Opt[] }) {
   const { t } = useT();
@@ -40,6 +40,10 @@ export function EmployeeDialog({ employee, branches = [] }: { employee?: Emp; br
           <NativeSelect name="branchId" defaultValue={e?.branchId ?? ""}><option value="">{t.common.none}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</NativeSelect>
         </Fld>
       )}
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="fullLiability" defaultChecked={e?.fullLiability} className="mt-0.5 size-4" />
+        <span>{t.hr.fullLiability}<span className="block text-xs text-muted-foreground">{t.hr.fullLiabilityHint}</span></span>
+      </label>
       {e && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isActive" defaultChecked={e.isActive} className="size-4" />{t.hr.active}</label>}
     </FormDialog>
   );
@@ -109,5 +113,37 @@ export function PayDialog({ runId, accounts, today, total }: { runId: string; ac
         <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
       </div>
     </FormDialog>
+  );
+}
+
+export function ChargeDialog({ employees, today }: { employees: Opt[]; today: string }) {
+  const { t } = useT();
+  return (
+    <FormDialog trigger={<Button><Plus />{t.charges.new}</Button>} title={t.charges.new} description={t.charges.subtitle} action={createChargeAction}>
+      <Fld name="employeeId" label={t.nav.employees}>
+        <NativeSelect name="employeeId">{employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</NativeSelect>
+      </Fld>
+      <div className="grid grid-cols-3 gap-3">
+        <Fld name="reason" label={t.charges.reason}>
+          <NativeSelect name="reason" defaultValue="other">
+            {(["shortage", "defect", "other"] as const).map((r) => <option key={r} value={r}>{t.charges.reasons[r]}</option>)}
+          </NativeSelect>
+        </Fld>
+        <Fld name="amount" label={t.charges.amount}><Input name="amount" inputMode="decimal" required /></Fld>
+        <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="consent" className="size-4" />{t.charges.consentYes}</label>
+      <Fld name="note" label={t.common.note}><Input name="note" /></Fld>
+    </FormDialog>
+  );
+}
+
+export function ChargeActions({ id, consent }: { id: string; consent: boolean }) {
+  const { t } = useT();
+  return (
+    <div className="flex justify-end gap-1">
+      {!consent && <ActionButton action={setChargeConsentAction} fields={{ id }} variant="outline">{t.charges.giveConsent}</ActionButton>}
+      <ActionButton action={cancelChargeAction} fields={{ id }} confirm={t.charges.cancelConfirm}>{t.charges.cancel}</ActionButton>
+    </div>
   );
 }

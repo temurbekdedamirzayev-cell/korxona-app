@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { ClipboardCheck } from "lucide-react";
 import { schema, withTenant } from "@/db";
 import { requirePagePermission } from "@/lib/auth/context";
@@ -32,12 +32,17 @@ export default async function ProductionChecksPage() {
       .orderBy(desc(schema.productionChecks.date), desc(schema.productionChecks.number))
       .limit(200),
     inv: await inventoryOptions(tx, ctx.companyId),
+    employees: await tx
+      .select({ id: schema.employees.id, name: schema.employees.fullName, branchId: schema.employees.branchId })
+      .from(schema.employees)
+      .where(and(eq(schema.employees.companyId, ctx.companyId), eq(schema.employees.isActive, true)))
+      .orderBy(asc(schema.employees.fullName)),
   }));
   const m = (v: string | number) => formatMoney(v, ctx.baseCurrency, locale);
   return (
     <>
       <PageHeader title={t.production.checks} description={t.production.checksSubtitle}>
-        {!ctx.readOnly && <DayCheckDialog branches={data.inv.branches} today={todayISO(ctx.company.timezone)} base={ctx.baseCurrency} />}
+        {!ctx.readOnly && <DayCheckDialog branches={data.inv.branches} today={todayISO(ctx.company.timezone)} base={ctx.baseCurrency} employees={data.employees} products={data.inv.products} stock={data.inv.stock} />}
       </PageHeader>
       <Card className="overflow-hidden">
         {data.rows.length === 0 ? <EmptyState title={t.common.noData} icon={<ClipboardCheck />} /> : (
@@ -45,7 +50,7 @@ export default async function ProductionChecksPage() {
             <THead>
               <TR>
                 <TH>№</TH><TH>{t.common.date}</TH><TH>{t.inventory.branch}</TH><TH>{t.production.output}</TH>
-                <TH className="text-right">{t.production.shortage}</TH><TH className="text-right">{t.production.saving}</TH><TH className="text-right">{t.production.variance}</TH>
+                <TH className="text-right">{t.production.shortage}</TH><TH className="text-right">{t.production.saving}</TH><TH className="text-right">{t.production.defectCost}</TH><TH className="text-right">{t.production.variance}</TH>
               </TR>
             </THead>
             <TBody>
@@ -57,6 +62,7 @@ export default async function ProductionChecksPage() {
                   <TD className="max-w-md text-xs text-muted-foreground">{r.output ?? "—"}</TD>
                   <TD className="text-right tabular text-destructive">{num(r.shortage) ? m(r.shortage) : "—"}</TD>
                   <TD className="text-right tabular text-success">{num(r.saving) ? m(r.saving) : "—"}</TD>
+                  <TD className="text-right tabular text-destructive">{num(r.c.defectCost) ? m(r.c.defectCost) : "—"}</TD>
                   <TD className={cn("text-right font-semibold tabular", num(r.c.varianceCost) < 0 ? "text-destructive" : num(r.c.varianceCost) > 0 ? "text-success" : "")}>{m(r.c.varianceCost)}</TD>
                 </TR>
               ))}

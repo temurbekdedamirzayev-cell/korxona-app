@@ -5,7 +5,7 @@ import { useState } from "react";
 import * as D from "@radix-ui/react-dialog";
 import {
   LayoutDashboard, ArrowLeftRight, Wallet, Tags, Coins, Users, Package, History, ShoppingCart, Truck, Factory,
-  UserRound, Banknote, HandCoins, FileBarChart, Sparkles, Building2, ShieldCheck, CreditCard, Send, ScrollText, Crown, Menu, Store, Repeat, ClipboardCheck,
+  UserRound, Banknote, HandCoins, FileBarChart, Sparkles, Building2, ShieldCheck, CreditCard, Send, ScrollText, Crown, Menu, Store, Repeat, ClipboardCheck, Scale,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/logo";
@@ -15,7 +15,7 @@ const ICONS: Record<NavIcon, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard, transactions: ArrowLeftRight, accounts: Wallet, categories: Tags, currencies: Coins,
   counterparties: Users, products: Package, movements: History, sales: ShoppingCart, purchases: Truck, production: Factory,
   employees: UserRound, payroll: Banknote, advances: HandCoins, reports: FileBarChart, ai: Sparkles, company: Building2,
-  members: ShieldCheck, billing: CreditCard, telegram: Send, audit: ScrollText, admin: Crown, branches: Store, transfers: Repeat, checks: ClipboardCheck,
+  members: ShieldCheck, billing: CreditCard, telegram: Send, audit: ScrollText, admin: Crown, branches: Store, transfers: Repeat, checks: ClipboardCheck, charges: Scale,
 };
 
 function NavList({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
