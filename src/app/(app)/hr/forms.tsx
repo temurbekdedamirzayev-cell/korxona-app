@@ -8,9 +8,9 @@ import { useT } from "@/lib/i18n/client";
 import type { AccountOpt, Opt } from "../finance/forms";
 import { createAdvanceAction, createEmployeeAction, createPayrollAction, payPayrollAction, updateEmployeeAction, updatePayrollItemAction } from "./actions";
 
-type Emp = { id: string; fullName: string; position: string | null; phone: string | null; salaryType: "monthly" | "daily"; salaryAmount: string; hiredAt: string | null; isActive: boolean };
+type Emp = { id: string; fullName: string; position: string | null; phone: string | null; salaryType: "monthly" | "daily"; salaryAmount: string; hiredAt: string | null; isActive: boolean; branchId: string | null };
 
-export function EmployeeDialog({ employee }: { employee?: Emp }) {
+export function EmployeeDialog({ employee, branches = [] }: { employee?: Emp; branches?: Opt[] }) {
   const { t } = useT();
   const e = employee;
   return (
@@ -35,6 +35,11 @@ export function EmployeeDialog({ employee }: { employee?: Emp }) {
         <Fld name="salaryAmount" label={t.hr.salaryAmount}><Input name="salaryAmount" inputMode="decimal" defaultValue={e ? Number(e.salaryAmount) : ""} required /></Fld>
         <Fld name="hiredAt" label={t.hr.hiredAt}><Input name="hiredAt" type="date" defaultValue={e?.hiredAt ?? ""} /></Fld>
       </div>
+      {branches.length > 1 && (
+        <Fld name="branchId" label={t.inventory.branch}>
+          <NativeSelect name="branchId" defaultValue={e?.branchId ?? ""}><option value="">{t.common.none}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</NativeSelect>
+        </Fld>
+      )}
       {e && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="isActive" defaultChecked={e.isActive} className="size-4" />{t.hr.active}</label>}
     </FormDialog>
   );

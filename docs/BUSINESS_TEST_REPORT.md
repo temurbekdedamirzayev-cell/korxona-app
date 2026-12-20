@@ -8,26 +8,26 @@ avanslar, oylik va kunbay ish haqi, qarzlarni undirish. So'ng har bir korxona in
 
 **Natija:** 50/50 korxona barcha tekshiruvlardan o'tdi · 1178/1178 tekshiruv muvaffaqiyatli.
 
-**Jami operatsiyalar:** 14914 savdo · 583 xarid · 2224 ishlab chiqarish · 12201 xizmat daromadi · 1218 xarajat · 475 o'tkazma · 142 avans · 150 ish haqi vedomosti (100 to'langan) · 861 qarz to'lovi.
+**Jami operatsiyalar:** 14880 savdo · 579 xarid · 2222 ishlab chiqarish · 12227 xizmat daromadi · 1217 xarajat · 475 o'tkazma · 142 avans · 150 ish haqi vedomosti (100 to'langan) · 861 qarz to'lovi.
 
 ## Korxonalar
 
 | # | Korxona | Yo'nalish | Valyuta | Savdo | Xarid | Ishlab chiq. | Xizmat | Daromad | Sof foyda | Ombor | Pul (kassa+bank) | Tekshiruv |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | «Tandir» non sexi | Nonvoyxona | UZS | 346 | 15 | 96 | 0 | 80.5 mln UZS | -2.5 mln UZS | 21.3 mln UZS | 169.9 mln UZS | ✅ 24/24 |
-| 2 | «Ipak Yo'li» tikuvchilik | Tikuvchilik sexi | UZS | 148 | 22 | 153 | 0 | 431.5 mln UZS | 183.5 mln UZS | 108.6 mln UZS | 361.6 mln UZS | ✅ 24/24 |
-| 3 | «OknaPro» plastik rom zavodi | PVX eshik-deraza | UZS | 115 | 12 | 98 | 0 | 762.9 mln UZS | 408.6 mln UZS | 271.3 mln UZS | 605.8 mln UZS | ✅ 24/24 |
-| 4 | «Shifo-Farm» dorixona | Dorixona | UZS | 1479 | 28 | 0 | 0 | 165.6 mln UZS | -9.1 mln UZS | 15.5 mln UZS | 211.5 mln UZS | ✅ 24/24 |
+| 2 | «Ipak Yo'li» tikuvchilik | Tikuvchilik sexi | UZS | 148 | 22 | 153 | 0 | 431.5 mln UZS | 183.7 mln UZS | 108.5 mln UZS | 361.8 mln UZS | ✅ 24/24 |
+| 3 | «OknaPro» plastik rom zavodi | PVX eshik-deraza | UZS | 115 | 12 | 98 | 0 | 762.9 mln UZS | 408.3 mln UZS | 271.4 mln UZS | 605.3 mln UZS | ✅ 24/24 |
+| 4 | «Shifo-Farm» dorixona | Dorixona | UZS | 1479 | 28 | 0 | 0 | 165.6 mln UZS | -9.0 mln UZS | 15.5 mln UZS | 211.5 mln UZS | ✅ 24/24 |
 | 5 | «AquaShine» avtoyuvish | Avtoyuvish | UZS | 159 | 6 | 0 | 1587 | 474.0 mln UZS | 427.7 mln UZS | 535.1 ming UZS | 590.5 mln UZS | ✅ 24/24 |
 | 6 | CodeBridge Software LLC | IT autsorsing | USD + UZS | 0 | 0 | 0 | 69 | 228.2 ming USD | 204.6 ming USD | 0 USD | 310.9 ming USD | ✅ 22/22 |
-| 7 | «Qurilish Bozori» savdo | Qurilish mollari | UZS | 560 | 30 | 0 | 0 | 29.74 mlrd UZS | 2.65 mlrd UZS | 3.17 mlrd UZS | 11.09 mlrd UZS | ✅ 24/24 |
-| 8 | «Samarqand Darvoza» restorani | Restoran | UZS | 2569 | 21 | 158 | 0 | 373.0 mln UZS | 93.1 mln UZS | 101.2 mln UZS | 689.8 mln UZS | ✅ 24/24 |
-| 9 | «Halol Go'sht» kombinati | Go'sht qayta ishlash | UZS | 324 | 16 | 157 | 0 | 1.32 mlrd UZS | -50.9 mln UZS | 754.0 mln UZS | 414.0 mln UZS | ✅ 24/24 |
-| 10 | «Oq Sut» sut zavodi | Sut mahsulotlari | UZS | 350 | 14 | 156 | 0 | 530.8 mln UZS | 181.7 mln UZS | 279.4 mln UZS | 407.9 mln UZS | ✅ 24/24 |
-| 11 | «Yashil Vodiy» issiqxona | Issiqxona (pomidor) | UZS | 238 | 8 | 101 | 0 | 527.3 mln UZS | 454.2 mln UZS | 8.8 mln UZS | 564.1 mln UZS | ✅ 24/24 |
+| 7 | «Qurilish Bozori» savdo | Qurilish mollari | UZS | 554 | 29 | 0 | 0 | 28.41 mlrd UZS | 2.36 mlrd UZS | 4.36 mlrd UZS | 9.15 mlrd UZS | ✅ 24/24 |
+| 8 | «Samarqand Darvoza» restorani | Restoran | UZS | 2562 | 17 | 157 | 0 | 373.3 mln UZS | 93.5 mln UZS | 71.8 mln UZS | 692.2 mln UZS | ✅ 24/24 |
+| 9 | «Halol Go'sht» kombinati | Go'sht qayta ishlash | UZS | 324 | 16 | 157 | 0 | 1.32 mlrd UZS | -54.8 mln UZS | 754.5 mln UZS | 409.6 mln UZS | ✅ 24/24 |
+| 10 | «Oq Sut» sut zavodi | Sut mahsulotlari | UZS | 350 | 14 | 156 | 0 | 530.8 mln UZS | 181.3 mln UZS | 282.3 mln UZS | 407.5 mln UZS | ✅ 24/24 |
+| 11 | «Yashil Vodiy» issiqxona | Issiqxona (pomidor) | UZS | 238 | 8 | 101 | 0 | 527.3 mln UZS | 454.7 mln UZS | 8.9 mln UZS | 564.4 mln UZS | ✅ 24/24 |
 | 12 | «Paxtakor Tekstil» yigiruv | Ip yigirish | UZS + USD | 41 | 8 | 49 | 0 | 10.83 mlrd UZS | 3.70 mlrd UZS | 901.4 mln UZS | 9.81 mlrd UZS | ✅ 24/24 |
-| 13 | «Qizil G'isht» zavodi | G'isht ishlab chiqarish | UZS | 152 | 7 | 48 | 0 | 1.52 mlrd UZS | 722.5 mln UZS | 123.2 mln UZS | 910.3 mln UZS | ✅ 24/24 |
-| 14 | «Mustahkam» beton qorish | Tayyor beton | UZS | 231 | 11 | 96 | 0 | 4.90 mlrd UZS | 1.67 mlrd UZS | 1.97 mlrd UZS | 911.4 mln UZS | ✅ 24/24 |
+| 13 | «Qizil G'isht» zavodi | G'isht ishlab chiqarish | UZS | 152 | 7 | 48 | 0 | 1.52 mlrd UZS | 718.4 mln UZS | 122.7 mln UZS | 907.5 mln UZS | ✅ 24/24 |
+| 14 | «Mustahkam» beton qorish | Tayyor beton | UZS | 231 | 11 | 96 | 0 | 4.90 mlrd UZS | 1.67 mlrd UZS | 1.97 mlrd UZS | 906.9 mln UZS | ✅ 24/24 |
 | 15 | «TransCargo» yuk tashish | Logistika | UZS + USD | 0 | 0 | 0 | 150 | 1.90 mlrd UZS | 1.82 mlrd UZS | 0 UZS | 2.07 mlrd UZS | ✅ 22/22 |
 | 16 | EuroVoyage Tour GmbH | Turoperator | EUR + UZS | 0 | 0 | 0 | 123 | 91.3 ming EUR | 70.7 ming EUR | 0 EUR | 147.7 ming EUR | ✅ 22/22 |
 | 17 | «Bilim Nuri» o'quv markazi | O'quv markazi | UZS | 87 | 7 | 0 | 468 | 296.1 mln UZS | 212.7 mln UZS | 1.9 mln UZS | 470.0 mln UZS | ✅ 24/24 |
@@ -35,35 +35,35 @@ avanslar, oylik va kunbay ish haqi, qarzlarni undirish. So'ng har bir korxona in
 | 19 | «Malika» go'zallik saloni | Go'zallik saloni | UZS | 138 | 13 | 0 | 807 | 221.9 mln UZS | 152.5 mln UZS | 3.0 mln UZS | 348.8 mln UZS | ✅ 24/24 |
 | 20 | «Atlet» fitness klubi | Fitnes klub | UZS | 751 | 12 | 0 | 996 | 302.8 mln UZS | 161.6 mln UZS | 1.6 mln UZS | 881.6 mln UZS | ✅ 24/24 |
 | 21 | «Registon Palace» mehmonxonasi | Mehmonxona | UZS + USD | 422 | 7 | 0 | 933 | 2.23 mlrd UZS | 2.03 mlrd UZS | 1.4 mln UZS | 3.31 mlrd UZS | ✅ 24/24 |
-| 22 | «MobiMarket» telefonlar do'koni | Mobil telefonlar | UZS + USD | 402 | 21 | 0 | 0 | 1.60 mlrd UZS | 211.7 mln UZS | 126.1 mln UZS | 602.9 mln UZS | ✅ 24/24 |
+| 22 | «MobiMarket» telefonlar do'koni | Mobil telefonlar | UZS + USD | 402 | 21 | 0 | 0 | 1.60 mlrd UZS | 214.3 mln UZS | 126.1 mln UZS | 605.5 mln UZS | ✅ 24/24 |
 | 23 | «Kitobxon» kitob do'koni | Kitob do'koni | UZS | 753 | 25 | 0 | 0 | 114.7 mln UZS | 12.9 mln UZS | 9.8 mln UZS | 132.2 mln UZS | ✅ 24/24 |
-| 24 | «Lola» gul do'koni | Gullar | UZS | 539 | 19 | 0 | 0 | 981.3 mln UZS | 421.4 mln UZS | 57.7 mln UZS | 509.5 mln UZS | ✅ 24/24 |
-| 25 | «MotorDoc» avtoservis | Avtoservis | UZS | 249 | 16 | 0 | 405 | 974.4 mln UZS | 826.5 mln UZS | 13.4 mln UZS | 1.04 mlrd UZS | ✅ 24/24 |
-| 26 | «Shirin Lahza» qandolatchilik | Qandolatchilik | UZS | 510 | 20 | 150 | 0 | 242.8 mln UZS | 106.8 mln UZS | 26.1 mln UZS | 339.6 mln UZS | ✅ 24/24 |
+| 24 | «Lola» gul do'koni | Gullar | UZS | 539 | 19 | 0 | 0 | 981.3 mln UZS | 421.3 mln UZS | 57.7 mln UZS | 509.5 mln UZS | ✅ 24/24 |
+| 25 | «MotorDoc» avtoservis | Avtoservis | UZS | 249 | 16 | 0 | 405 | 974.4 mln UZS | 826.6 mln UZS | 13.4 mln UZS | 1.04 mlrd UZS | ✅ 24/24 |
+| 26 | «Shirin Lahza» qandolatchilik | Qandolatchilik | UZS | 510 | 20 | 150 | 0 | 242.8 mln UZS | 106.6 mln UZS | 26.1 mln UZS | 339.4 mln UZS | ✅ 24/24 |
 | 27 | «Choyxona Import» ulgurji | Choy-qahva importi | UZS + USD | 175 | 20 | 0 | 0 | 13.48 mlrd UZS | 2.39 mlrd UZS | 1.61 mlrd UZS | 2.28 mlrd UZS | ✅ 24/24 |
-| 28 | «Qadam» poyabzal fabrikasi | Poyabzal | UZS | 132 | 17 | 97 | 0 | 1.19 mlrd UZS | 812.7 mln UZS | 115.2 mln UZS | 1.05 mlrd UZS | ✅ 24/24 |
-| 29 | «Xorazm Naqsh» gilam to'quvchilik | Gilamdo'zlik | UZS | 28 | 8 | 49 | 0 | 316.1 mln UZS | 229.2 mln UZS | 6.2 mln UZS | 370.8 mln UZS | ✅ 24/24 |
-| 30 | «Sof Tabiat» sovun ishlab chiqarish | Kosmetika (sovun) | UZS | 330 | 9 | 103 | 0 | 390.1 mln UZS | 262.2 mln UZS | 96.8 mln UZS | 322.7 mln UZS | ✅ 24/24 |
+| 28 | «Qadam» poyabzal fabrikasi | Poyabzal | UZS | 132 | 17 | 97 | 0 | 1.19 mlrd UZS | 814.6 mln UZS | 115.2 mln UZS | 1.05 mlrd UZS | ✅ 24/24 |
+| 29 | «Xorazm Naqsh» gilam to'quvchilik | Gilamdo'zlik | UZS | 28 | 8 | 49 | 0 | 316.1 mln UZS | 229.4 mln UZS | 6.2 mln UZS | 371.0 mln UZS | ✅ 24/24 |
+| 30 | «Sof Tabiat» sovun ishlab chiqarish | Kosmetika (sovun) | UZS | 330 | 9 | 103 | 0 | 390.1 mln UZS | 262.3 mln UZS | 97.0 mln UZS | 322.7 mln UZS | ✅ 24/24 |
 | 31 | «Chashma» ichimlik suvi | Suv quyish | UZS | 553 | 20 | 102 | 0 | 398.0 mln UZS | 221.0 mln UZS | 58.1 mln UZS | 387.0 mln UZS | ✅ 24/24 |
 | 32 | «Bol Ari» asalarichilik | Asalarichilik | UZS | 210 | 8 | 50 | 0 | 141.1 mln UZS | 118.9 mln UZS | 3.9 mln UZS | 158.3 mln UZS | ✅ 24/24 |
-| 33 | «Oltin Baliq» baliqchilik xo'jaligi | Baliqchilik | UZS | 210 | 9 | 99 | 0 | 751.5 mln UZS | 364.3 mln UZS | 77.9 mln UZS | 427.5 mln UZS | ✅ 24/24 |
-| 34 | «Parranda Plus» tuxum fabrikasi | Parrandachilik | UZS | 355 | 8 | 51 | 0 | 974.2 mln UZS | 338.6 mln UZS | 66.1 mln UZS | 530.5 mln UZS | ✅ 24/24 |
+| 33 | «Oltin Baliq» baliqchilik xo'jaligi | Baliqchilik | UZS | 210 | 9 | 99 | 0 | 751.5 mln UZS | 369.3 mln UZS | 77.7 mln UZS | 432.7 mln UZS | ✅ 24/24 |
+| 34 | «Parranda Plus» tuxum fabrikasi | Parrandachilik | UZS | 341 | 8 | 49 | 0 | 955.6 mln UZS | 329.8 mln UZS | 73.7 mln UZS | 572.9 mln UZS | ✅ 24/24 |
 | 35 | «PrintMaster» matbaa | Bosmaxona | UZS | 219 | 17 | 104 | 89 | 552.5 mln UZS | 429.6 mln UZS | 11.8 mln UZS | 712.5 mln UZS | ✅ 24/24 |
-| 36 | «Kreativ Media» reklama agentligi | Reklama agentligi | UZS + USD | 0 | 0 | 0 | 80 | 915.1 mln UZS | 807.5 mln UZS | 0 UZS | 1.23 mlrd UZS | ✅ 22/22 |
+| 36 | «Kreativ Media» reklama agentligi | Reklama agentligi | UZS + USD | 0 | 0 | 0 | 79 | 909.1 mln UZS | 802.6 mln UZS | 0 UZS | 1.23 mlrd UZS | ✅ 22/22 |
 | 37 | «Pravo Konsalt» yuridik firma | Yuridik konsalting | RUB + UZS | 0 | 0 | 0 | 180 | 17.8 mln RUB | 16.2 mln RUB | 0 RUB | 23.9 mln RUB | ✅ 22/22 |
-| 38 | «Toza Kiyim» kir yuvish xizmati | Kir yuvish / ximchistka | UZS | 0 | 0 | 0 | 1174 | 163.2 mln UZS | 134.4 mln UZS | 0 UZS | 266.4 mln UZS | ✅ 22/22 |
-| 39 | «Fix-It» elektronika ta'miri | Elektronika ta'miri | UZS | 171 | 17 | 0 | 303 | 199.7 mln UZS | 105.7 mln UZS | 8.4 mln UZS | 192.6 mln UZS | ✅ 24/24 |
-| 40 | «AgroTexnika Ijara» | Qishloq xo'jaligi texnikasi ijarasi | UZS | 0 | 0 | 0 | 184 | 178.2 mln UZS | 130.9 mln UZS | 0 UZS | 261.7 mln UZS | ✅ 22/22 |
+| 38 | «Toza Kiyim» kir yuvish xizmati | Kir yuvish / ximchistka | UZS | 0 | 0 | 0 | 1174 | 163.2 mln UZS | 134.3 mln UZS | 0 UZS | 266.3 mln UZS | ✅ 22/22 |
+| 39 | «Fix-It» elektronika ta'miri | Elektronika ta'miri | UZS | 177 | 16 | 0 | 329 | 220.0 mln UZS | 126.0 mln UZS | 4.8 mln UZS | 219.0 mln UZS | ✅ 24/24 |
+| 40 | «AgroTexnika Ijara» | Qishloq xo'jaligi texnikasi ijarasi | UZS | 0 | 0 | 0 | 185 | 178.9 mln UZS | 127.3 mln UZS | 0 UZS | 258.1 mln UZS | ✅ 22/22 |
 | 41 | Almaty Realty Group | Ko'chmas mulk agentligi | KZT + USD | 0 | 0 | 0 | 95 | 47.8 mln KZT | 43.1 mln KZT | 0 KZT | 70.7 mln KZT | ✅ 22/22 |
-| 42 | «Zargar» zargarlik ustaxonasi | Zargarlik | UZS + USD | 127 | 21 | 103 | 0 | 477.5 mln UZS | 111.6 mln UZS | 451.8 mln UZS | 144.2 mln UZS | ✅ 24/24 |
-| 43 | «Metall Konstruksiya» payvandlash sexi | Metall konstruksiyalar | UZS | 75 | 14 | 103 | 0 | 810.9 mln UZS | 328.1 mln UZS | 182.5 mln UZS | 475.9 mln UZS | ✅ 24/24 |
-| 44 | «PlastiKo» plastik idishlar zavodi | Plastmassa | UZS + USD | 201 | 8 | 101 | 0 | 982.3 mln UZS | 381.4 mln UZS | 164.6 mln UZS | 837.1 mln UZS | ✅ 24/24 |
-| 45 | Dubai Dry Fruits Trading | Quruq meva eksporti | AED + UZS | 154 | 19 | 0 | 0 | 1.5 mln AED | 454.1 ming AED | 149.5 ming AED | 720.3 ming AED | ✅ 24/24 |
-| 46 | «Quvonch» bolalar bog'chasi | Xususiy bog'cha | UZS | 0 | 0 | 0 | 217 | 242.0 mln UZS | 152.9 mln UZS | 0 UZS | 546.1 mln UZS | ✅ 22/22 |
-| 47 | «AvtoDetal» ehtiyot qismlar ulgurji | Avto ehtiyot qismlar | UZS + CNY | 364 | 22 | 0 | 0 | 1.75 mlrd UZS | 660.5 mln UZS | 105.9 mln UZS | 1.00 mlrd UZS | ✅ 24/24 |
+| 42 | «Zargar» zargarlik ustaxonasi | Zargarlik | UZS + USD | 127 | 21 | 103 | 0 | 477.5 mln UZS | 109.9 mln UZS | 452.8 mln UZS | 141.9 mln UZS | ✅ 24/24 |
+| 43 | «Metall Konstruksiya» payvandlash sexi | Metall konstruksiyalar | UZS | 75 | 14 | 103 | 0 | 810.9 mln UZS | 329.2 mln UZS | 181.7 mln UZS | 478.4 mln UZS | ✅ 24/24 |
+| 44 | «PlastiKo» plastik idishlar zavodi | Plastmassa | UZS + USD | 206 | 9 | 102 | 0 | 984.3 mln UZS | 388.5 mln UZS | 164.2 mln UZS | 846.6 mln UZS | ✅ 24/24 |
+| 45 | Dubai Dry Fruits Trading | Quruq meva eksporti | AED + UZS | 154 | 19 | 0 | 0 | 1.5 mln AED | 454.1 ming AED | 149.5 ming AED | 720.4 ming AED | ✅ 24/24 |
+| 46 | «Quvonch» bolalar bog'chasi | Xususiy bog'cha | UZS | 0 | 0 | 0 | 217 | 242.0 mln UZS | 153.0 mln UZS | 0 UZS | 546.2 mln UZS | ✅ 22/22 |
+| 47 | «AvtoDetal» ehtiyot qismlar ulgurji | Avto ehtiyot qismlar | UZS + CNY | 346 | 23 | 0 | 0 | 1.80 mlrd UZS | 684.5 mln UZS | 138.1 mln UZS | 1.14 mlrd UZS | ✅ 24/24 |
 | 48 | «CyberZone» kompyuter klubi | Kiberklub | UZS | 945 | 11 | 0 | 1901 | 188.1 mln UZS | 128.1 mln UZS | 1.9 mln UZS | 356.0 mln UZS | ✅ 24/24 |
 | 49 | «LabTest» tibbiy laboratoriya | Tibbiy laboratoriya | UZS | 0 | 0 | 0 | 1742 | 379.0 mln UZS | 292.4 mln UZS | 0 UZS | 618.5 mln UZS | ✅ 22/22 |
-| 50 | «Sun Energy» quyosh panellari o'rnatish | Quyosh energetikasi | UZS + USD | 102 | 17 | 0 | 59 | 7.00 mlrd UZS | 2.03 mlrd UZS | 550.4 mln UZS | 1.71 mlrd UZS | ✅ 24/24 |
+| 50 | «Sun Energy» quyosh panellari o'rnatish | Quyosh energetikasi | UZS + USD | 102 | 17 | 0 | 59 | 7.00 mlrd UZS | 2.04 mlrd UZS | 550.3 mln UZS | 1.73 mlrd UZS | ✅ 24/24 |
 
 ## Tekshiruvlar ro'yxati
 

@@ -64,7 +64,10 @@ export const movementReasonEnum = pgEnum("movement_reason", [
   "production_out",
   "manual",
   "adjustment",
+  "transfer_in",
+  "transfer_out",
 ]);
+export const branchKindEnum = pgEnum("branch_kind", ["production", "trade", "warehouse"]);
 export const salaryTypeEnum = pgEnum("salary_type", ["monthly", "daily"]);
 export const payrollStatusEnum = pgEnum("payroll_status", ["draft", "approved", "paid"]);
 
@@ -201,6 +204,41 @@ export const exchangeRates = pgTable(
   (t) => [uniqueIndex("exchange_rates_uq").on(t.companyId, t.currency, t.date)],
 );
 
+// ───────────────────────────── Branches ─────────────────────────────
+/**
+ * A branch is a physical place that holds stock: a production workshop, a shop or
+ * a warehouse. Stock quantities are kept per branch; the moving average cost stays
+ * company-wide (a transfer moves goods, not value).
+ */
+export const branches = pgTable(
+  "branches",
+  {
+    id: id(),
+    companyId: companyId(),
+    name: varchar("name", { length: 120 }).notNull(),
+    kind: branchKindEnum("kind").notNull().default("warehouse"),
+    address: varchar("address", { length: 300 }),
+    isArchived: boolean("is_archived").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("branches_company_idx").on(t.companyId), uniqueIndex("branches_name_uq").on(t.companyId, t.name)],
+);
+
+export const branchStock = pgTable(
+  "branch_stock",
+  {
+    companyId: companyId(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    quantity: qty("quantity").notNull().default("0"),
+  },
+  (t) => [primaryKey({ columns: [t.branchId, t.productId] }), index("branch_stock_product_idx").on(t.productId)],
+);
+
 export const accounts = pgTable(
   "accounts",
   {
@@ -210,6 +248,8 @@ export const accounts = pgTable(
     type: accountTypeEnum("type").notNull(),
     currency: varchar("currency", { length: 3 }).notNull(),
     openingBalance: money("opening_balance").notNull().default("0"),
+    /** optional: the cash desk / account of a specific branch */
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
     isArchived: boolean("is_archived").notNull().default(false),
     createdAt: createdAt(),
   },
@@ -243,6 +283,10 @@ export const counterparties = pgTable(
     phone: varchar("phone", { length: 30 }),
     tin: varchar("tin", { length: 20 }),
     note: text("note"),
+    /** max receivable in base currency; null = no limit */
+    creditLimit: money("credit_limit"),
+    /** days the customer has to pay a credit sale; null = due on the sale date */
+    paymentTermDays: integer("payment_term_days"),
     createdAt: createdAt(),
   },
   (t) => [index("counterparties_company_idx").on(t.companyId)],
@@ -268,6 +312,8 @@ export const transactions = pgTable(
     toAmount: money("to_amount"),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
     counterpartyId: uuid("counterparty_id").references(() => counterparties.id, { onDelete: "set null" }),
+    /** branch the income / expense belongs to (branch P&L); null = company-wide */
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
     description: text("description"),
     source: txSourceEnum("source").notNull().default("manual"),
     refType: varchar("ref_type", { length: 30 }),
@@ -313,12 +359,18 @@ export const stockMovements = pgTable(
     productId: uuid("product_id")
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
     type: movementTypeEnum("type").notNull(),
     reason: movementReasonEnum("reason").notNull(),
     quantity: qty("quantity").notNull(),
     unitCost: numeric("unit_cost", { precision: 18, scale: 4 }).notNull(),
     totalCost: money("total_cost").notNull(),
+    /** company-wide balance after this movement */
     balanceAfter: qty("balance_after").notNull(),
+    /** balance of this branch after this movement */
+    branchBalanceAfter: qty("branch_balance_after").notNull(),
     avgCostAfter: numeric("avg_cost_after", { precision: 18, scale: 4 }).notNull(),
     date: date("date").notNull(),
     refType: varchar("ref_type", { length: 30 }),
@@ -329,7 +381,7 @@ export const stockMovements = pgTable(
     seq: bigserial("seq", { mode: "number" }).notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("stock_movements_product_idx").on(t.productId, t.seq), index("stock_movements_company_idx").on(t.companyId, t.date)],
+  (t) => [index("stock_movements_product_idx").on(t.productId, t.seq), index("stock_movements_company_idx").on(t.companyId, t.date), index("stock_movements_branch_idx").on(t.branchId, t.productId)],
 );
 
 export const sales = pgTable(
@@ -339,6 +391,9 @@ export const sales = pgTable(
     companyId: companyId(),
     number: integer("number").notNull(),
     date: date("date").notNull(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
     counterpartyId: uuid("counterparty_id").references(() => counterparties.id, { onDelete: "set null" }),
     currency: varchar("currency", { length: 3 }).notNull(),
     rate: rate("rate").notNull().default("1"),
@@ -349,7 +404,7 @@ export const sales = pgTable(
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("sales_number_uq").on(t.companyId, t.number), index("sales_company_date_idx").on(t.companyId, t.date)],
+  (t) => [uniqueIndex("sales_number_uq").on(t.companyId, t.number), index("sales_company_date_idx").on(t.companyId, t.date), index("sales_branch_idx").on(t.branchId, t.date)],
 );
 
 export const saleItems = pgTable("sale_items", {
@@ -374,6 +429,9 @@ export const purchases = pgTable(
     companyId: companyId(),
     number: integer("number").notNull(),
     date: date("date").notNull(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
     counterpartyId: uuid("counterparty_id").references(() => counterparties.id, { onDelete: "set null" }),
     currency: varchar("currency", { length: 3 }).notNull(),
     rate: rate("rate").notNull().default("1"),
@@ -406,6 +464,9 @@ export const productions = pgTable(
     id: id(),
     companyId: companyId(),
     date: date("date").notNull(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
     productId: uuid("product_id")
       .notNull()
       .references(() => products.id),
@@ -433,6 +494,41 @@ export const productionInputs = pgTable("production_inputs", {
   totalCost: money("total_cost").notNull(),
 });
 
+export const stockTransfers = pgTable(
+  "stock_transfers",
+  {
+    id: id(),
+    companyId: companyId(),
+    number: integer("number").notNull(),
+    date: date("date").notNull(),
+    fromBranchId: uuid("from_branch_id")
+      .notNull()
+      .references(() => branches.id),
+    toBranchId: uuid("to_branch_id")
+      .notNull()
+      .references(() => branches.id),
+    /** value moved, base currency, at average cost */
+    totalCost: money("total_cost").notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("stock_transfers_number_uq").on(t.companyId, t.number), index("stock_transfers_company_date_idx").on(t.companyId, t.date)],
+);
+
+export const stockTransferItems = pgTable("stock_transfer_items", {
+  id: id(),
+  companyId: companyId(),
+  transferId: uuid("transfer_id")
+    .notNull()
+    .references(() => stockTransfers.id, { onDelete: "cascade" }),
+  productId: uuid("product_id")
+    .notNull()
+    .references(() => products.id),
+  quantity: qty("quantity").notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }).notNull(),
+});
+
 // ───────────────────────────── HR & Payroll ─────────────────────────────
 export const employees = pgTable(
   "employees",
@@ -447,6 +543,8 @@ export const employees = pgTable(
     salaryAmount: money("salary_amount").notNull().default("0"),
     hiredAt: date("hired_at"),
     isActive: boolean("is_active").notNull().default(true),
+    /** where the employee works — payroll is charged to this branch in the branch P&L */
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
@@ -484,6 +582,8 @@ export const payrollItems = pgTable(
     employeeId: uuid("employee_id")
       .notNull()
       .references(() => employees.id),
+    /** branch of the employee when the run was created (branch P&L) */
+    branchId: uuid("branch_id").references(() => branches.id, { onDelete: "set null" }),
     salaryType: salaryTypeEnum("salary_type").notNull(),
     salaryAmount: money("salary_amount").notNull(),
     daysWorked: numeric("days_worked", { precision: 6, scale: 2 }).notNull(),
@@ -610,6 +710,10 @@ export const TENANT_TABLES = [
   "subscriptions",
   "billing_payments",
   "exchange_rates",
+  "branches",
+  "branch_stock",
+  "stock_transfers",
+  "stock_transfer_items",
   "accounts",
   "categories",
   "counterparties",

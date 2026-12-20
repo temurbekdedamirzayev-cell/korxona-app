@@ -187,8 +187,8 @@ export async function inventoryReport(tx: Tx, companyId: string, r: Range) {
     qty_in: string; qty_out: string; opening: string;
   }>(sql`
     select p.id, p.name, p.kind, p.unit, p.quantity, p.avg_cost,
-      coalesce(sum(case when m.type='in' and m.date between ${r.from} and ${r.to} then m.quantity end),0) qty_in,
-      coalesce(sum(case when m.type='out' and m.date between ${r.from} and ${r.to} then m.quantity end),0) qty_out,
+      coalesce(sum(case when m.type='in' and m.reason <> 'transfer_in' and m.date between ${r.from} and ${r.to} then m.quantity end),0) qty_in,
+      coalesce(sum(case when m.type='out' and m.reason <> 'transfer_out' and m.date between ${r.from} and ${r.to} then m.quantity end),0) qty_out,
       coalesce(sum(case when m.date < ${r.from} then (case when m.type='in' then m.quantity else -m.quantity end) end),0) opening
     from products p left join stock_movements m on m.product_id = p.id
     where p.company_id = ${companyId} and not p.is_archived
@@ -202,4 +202,117 @@ export async function inventoryReport(tx: Tx, companyId: string, r: Range) {
     opening: num(x.opening),
     value: round2(num(x.quantity) * num(x.avg_cost)),
   }));
+}
+
+export type BranchProfitRow = {
+  branchId: string | null; name: string | null; kind: string | null;
+  salesRevenue: number; cogs: number; otherIncome: number; opex: number; payroll: number; netProfit: number;
+};
+
+/**
+ * Profit & loss split by branch, on exactly the same basis as `profitAndLoss`:
+ * sales and their cost by the selling branch, direct income / expenses by the
+ * transaction's branch, payroll by the branch the employee worked in. Whatever has
+ * no branch lands in the `branchId: null` row, so the rows always add up to the
+ * company total.
+ */
+export async function branchProfit(tx: Tx, companyId: string, r: Range): Promise<BranchProfitRow[]> {
+  const res = await tx.execute<{ branch_id: string | null; sales: string; cogs: string; inc: string; exp: string; pay: string }>(sql`
+    with s as (select branch_id, sum(total_base) sales, sum(cost_base) cogs from sales
+               where company_id = ${companyId} and date between ${r.from} and ${r.to} group by branch_id),
+    t as (select t.branch_id,
+            sum(case when t.type='income' then t.amount_base else 0 end) inc,
+            sum(case when t.type='expense' then t.amount_base else 0 end) exp
+          from transactions t where t.company_id = ${companyId} and t.date between ${r.from} and ${r.to} and ${PNL_TX}
+          group by t.branch_id),
+    p as (select pi.branch_id, sum(pi.gross) pay from payroll_items pi join payroll_runs pr on pr.id = pi.payroll_run_id
+          where pr.company_id = ${companyId} and pr.status in ('approved','paid') and pr.period_end between ${r.from} and ${r.to}
+          group by pi.branch_id),
+    k as (select branch_id from s union select branch_id from t union select branch_id from p)
+    select k.branch_id, coalesce(s.sales,0) sales, coalesce(s.cogs,0) cogs, coalesce(t.inc,0) inc, coalesce(t.exp,0) exp, coalesce(p.pay,0) pay
+    from k left join s on s.branch_id is not distinct from k.branch_id
+           left join t on t.branch_id is not distinct from k.branch_id
+           left join p on p.branch_id is not distinct from k.branch_id`);
+  const branches = await tx.execute<{ id: string; name: string; kind: string }>(
+    sql`select id, name, kind from branches where company_id = ${companyId} order by created_at, name`,
+  );
+  const byId = new Map(res.rows.map((x) => [x.branch_id, x]));
+  const row = (id: string | null, name: string | null, kind: string | null): BranchProfitRow => {
+    const x = byId.get(id);
+    const salesRevenue = num(x?.sales ?? 0), cogs = num(x?.cogs ?? 0), otherIncome = num(x?.inc ?? 0), opex = num(x?.exp ?? 0), payroll = num(x?.pay ?? 0);
+    return {
+      branchId: id, name, kind,
+      salesRevenue: round2(salesRevenue), cogs: round2(cogs), otherIncome: round2(otherIncome), opex: round2(opex), payroll: round2(payroll),
+      netProfit: round2(salesRevenue + otherIncome - cogs - opex - payroll),
+    };
+  };
+  const out = branches.rows.map((b) => row(b.id, b.name, b.kind));
+  if (byId.has(null)) out.push(row(null, null, null));
+  return out;
+}
+
+export type AgingRow = {
+  id: string; name: string; termDays: number; creditLimit: number | null;
+  total: number; current: number; d30: number; d60: number; d90: number; d90plus: number; overdue: number;
+};
+
+/**
+ * Receivables aging per customer. Money paid together with a sale belongs to that
+ * sale; later settlements are applied to the oldest open sales first (FIFO). Each
+ * unpaid remainder is due `payment_term_days` after its sale date and is bucketed
+ * by how many days past due it is on `asOf`.
+ */
+export async function receivablesAging(tx: Tx, companyId: string, asOf: string): Promise<AgingRow[]> {
+  const sales = await tx.execute<{ cp: string; date: string; total: string; direct: string }>(sql`
+    select s.counterparty_id cp, s.date::text date, s.total_base total,
+      coalesce((select sum(t.amount_base) from transactions t
+                where t.ref_type = 'sale' and t.ref_id = s.id and t.type = 'income' and t.date <= ${asOf}), 0) direct
+    from sales s
+    where s.company_id = ${companyId} and s.counterparty_id is not null and s.date <= ${asOf}
+    order by s.counterparty_id, s.date, s.number`);
+  const paid = await tx.execute<{ cp: string; paid: string }>(sql`
+    select counterparty_id cp, sum(amount_base) paid from transactions
+    where company_id = ${companyId} and counterparty_id is not null and type = 'income' and category_id is null
+      and ref_type is distinct from 'sale' and date <= ${asOf}
+    group by counterparty_id`);
+  const cps = await tx.execute<{ id: string; name: string; payment_term_days: number | null; credit_limit: string | null }>(
+    sql`select id, name, payment_term_days, credit_limit from counterparties where company_id = ${companyId}`,
+  );
+  const paidBy = new Map(paid.rows.map((p) => [p.cp, num(p.paid)]));
+  const salesBy = new Map<string, { date: string; total: number }[]>();
+  for (const s of sales.rows) {
+    const list = salesBy.get(s.cp) ?? [];
+    list.push({ date: s.date, total: Math.max(0, num(s.total) - num(s.direct)) });
+    salesBy.set(s.cp, list);
+  }
+  const asOfMs = Date.parse(asOf);
+  const out: AgingRow[] = [];
+  for (const c of cps.rows) {
+    const list = salesBy.get(c.id);
+    if (!list) continue;
+    let pool = paidBy.get(c.id) ?? 0;
+    const term = c.payment_term_days ?? 0;
+    const row: AgingRow = {
+      id: c.id, name: c.name, termDays: term, creditLimit: c.credit_limit == null ? null : num(c.credit_limit),
+      total: 0, current: 0, d30: 0, d60: 0, d90: 0, d90plus: 0, overdue: 0,
+    };
+    for (const s of list) {
+      const applied = Math.min(pool, s.total);
+      pool -= applied;
+      const open = s.total - applied;
+      if (open <= 0.004) continue;
+      const late = Math.floor((asOfMs - Date.parse(s.date)) / 86_400_000) - term;
+      if (late <= 0) row.current += open;
+      else if (late <= 30) row.d30 += open;
+      else if (late <= 60) row.d60 += open;
+      else if (late <= 90) row.d90 += open;
+      else row.d90plus += open;
+    }
+    row.total = round2(row.current + row.d30 + row.d60 + row.d90 + row.d90plus);
+    if (row.total <= 0.004) continue;
+    for (const k of ["current", "d30", "d60", "d90", "d90plus"] as const) row[k] = round2(row[k]);
+    row.overdue = round2(row.d30 + row.d60 + row.d90 + row.d90plus);
+    out.push(row);
+  }
+  return out.sort((a, b) => b.overdue - a.overdue || b.total - a.total);
 }

@@ -2,7 +2,8 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db";
-import { tenantAction, zBool, zCurrency, zDate, zId, zNonNeg, zNum, zOptId, zOptText, zPos, zText } from "@/lib/action";
+import { tenantAction, zBool, zCurrency, zDate, zId, zNonNeg, zNum, zOptId, zOptInt, zOptNonNeg, zOptText, zPos, zText } from "@/lib/action";
+import { assertBranch } from "@/lib/services/branches";
 import { AppError } from "@/lib/errors";
 import { createTransaction, deleteTransaction } from "@/lib/services/accounting";
 import { audit } from "@/lib/services/audit";
@@ -22,11 +23,13 @@ export const createTransactionAction = tenantAction(
       toAmount: zNum.optional(),
       categoryId: zOptId,
       counterpartyId: zOptId,
+      branchId: zOptId,
       description: zOptText(500),
     }),
   },
-  async (input, ctx, tx) => {
-    const row = await createTransaction(tx, ctx, { ...input, source: "manual" });
+  async ({ branchId, ...input }, ctx, tx) => {
+    // empty branch field → take the account's branch
+    const row = await createTransaction(tx, ctx, { ...input, ...(branchId ? { branchId } : {}), source: "manual" });
     await audit(tx, ctx, "create", "transaction", row.id, { type: row.type, amount: row.amount, currency: row.currency });
   },
 );
@@ -42,9 +45,10 @@ export const deleteTransactionAction = tenantAction(
 export const createAccountAction = tenantAction(
   {
     permission: "finance.manage",
-    schema: z.object({ name: zText(120), type: z.enum(["cash", "bank", "card"]), currency: zCurrency, openingBalance: zNonNeg.default(0) }),
+    schema: z.object({ name: zText(120), type: z.enum(["cash", "bank", "card"]), currency: zCurrency, openingBalance: zNonNeg.default(0), branchId: zOptId }),
   },
   async (input, ctx, tx) => {
+    await assertBranch(tx, ctx.companyId, input.branchId);
     const [row] = await tx
       .insert(schema.accounts)
       .values({ companyId: ctx.companyId, ...input, openingBalance: toDb(input.openingBalance) })
@@ -54,13 +58,14 @@ export const createAccountAction = tenantAction(
 );
 
 export const updateAccountAction = tenantAction(
-  { permission: "finance.manage", schema: z.object({ id: zId, name: zText(120), archived: zBool }) },
-  async ({ id, name, archived }, ctx, tx) => {
+  { permission: "finance.manage", schema: z.object({ id: zId, name: zText(120), archived: zBool, branchId: zOptId }) },
+  async ({ id, name, archived, branchId }, ctx, tx) => {
+    await assertBranch(tx, ctx.companyId, branchId);
     await tx
       .update(schema.accounts)
-      .set({ name, isArchived: archived })
+      .set({ name, isArchived: archived, branchId })
       .where(and(eq(schema.accounts.id, id), eq(schema.accounts.companyId, ctx.companyId)));
-    await audit(tx, ctx, "update", "account", id, { name, archived });
+    await audit(tx, ctx, "update", "account", id, { name, archived, branchId });
   },
 );
 
@@ -125,11 +130,39 @@ export const createCounterpartyAction = tenantAction(
       phone: zOptText(30),
       tin: zOptText(20),
       note: zOptText(500),
+      creditLimit: zOptNonNeg,
+      paymentTermDays: zOptInt,
     }),
   },
-  async (input, ctx, tx) => {
-    const [row] = await tx.insert(schema.counterparties).values({ companyId: ctx.companyId, ...input }).returning();
-    await audit(tx, ctx, "create", "counterparty", row!.id, input);
+  async ({ creditLimit, ...input }, ctx, tx) => {
+    const [row] = await tx
+      .insert(schema.counterparties)
+      .values({ companyId: ctx.companyId, ...input, creditLimit: creditLimit == null ? null : toDb(creditLimit) })
+      .returning();
+    await audit(tx, ctx, "create", "counterparty", row!.id, { ...input, creditLimit });
+  },
+);
+
+export const updateCounterpartyAction = tenantAction(
+  {
+    permission: "finance.manage",
+    schema: z.object({
+      id: zId,
+      name: zText(200),
+      phone: zOptText(30),
+      tin: zOptText(20),
+      creditLimit: zOptNonNeg,
+      paymentTermDays: zOptInt,
+    }),
+  },
+  async ({ id, creditLimit, ...input }, ctx, tx) => {
+    const [row] = await tx
+      .update(schema.counterparties)
+      .set({ ...input, creditLimit: creditLimit == null ? null : toDb(creditLimit) })
+      .where(and(eq(schema.counterparties.id, id), eq(schema.counterparties.companyId, ctx.companyId)))
+      .returning();
+    if (!row) throw new AppError("errors.notFound");
+    await audit(tx, ctx, "update", "counterparty", id, { ...input, creditLimit });
   },
 );
 

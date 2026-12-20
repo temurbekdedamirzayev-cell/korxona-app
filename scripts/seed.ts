@@ -67,6 +67,7 @@ async function seedDemo() {
     return c;
   });
   const ctx: SvcCtx = { companyId: company.id, userId: owner.id, baseCurrency: "UZS" };
+  const [{ id: mainBranch }] = (await withSystem((tx) => tx.select({ id: schema.branches.id }).from(schema.branches).where(eq(schema.branches.companyId, company.id)))) as [{ id: string }];
   const today = todayISO();
   const start = addDaysISO(today, -95);
 
@@ -158,7 +159,7 @@ async function seedDemo() {
     await withTenant(company.id, async (tx) => {
       // purchases every ~10 days
       if (n % 10 === 0) {
-        await createPurchase(tx, ctx, {
+        await createPurchase(tx, ctx, { branchId: mainBranch,
           date: d,
           counterpartyId: pick(ids.suppliers).id,
           currency: "UZS",
@@ -176,7 +177,7 @@ async function seedDemo() {
         const g = pick(ids.goods);
         const qty = g.sku === "FG-102" ? between(6, 14) : g.sku === "FG-103" ? between(1, 3) : between(2, 6);
         try {
-          await tx.transaction((sp) => createProduction(sp, ctx, {
+          await tx.transaction((sp) => createProduction(sp, ctx, { branchId: mainBranch,
             date: d,
             productId: g.id,
             quantity: qty,
@@ -195,7 +196,7 @@ async function seedDemo() {
           const customer = rnd() < 0.7 ? pick(ids.customers) : null;
           const total = items.reduce((s, i) => s + i.quantity * i.price, 0);
           try {
-            await tx.transaction((sp) => createSale(sp, ctx, {
+            await tx.transaction((sp) => createSale(sp, ctx, { branchId: mainBranch,
               date: d,
               counterpartyId: customer?.id ?? null,
               currency: "UZS",

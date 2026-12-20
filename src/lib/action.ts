@@ -108,5 +108,8 @@ export const zNum = z.preprocess((v) => {
 }, z.number().finite());
 export const zPos = zNum.pipe(z.number().positive());
 export const zNonNeg = zNum.pipe(z.number().min(0));
+/** empty field → null, otherwise a number ≥ 0 */
+export const zOptNonNeg = z.preprocess((v) => (v === "" || v == null ? null : v), zNonNeg.nullable());
+export const zOptInt = z.preprocess((v) => (v === "" || v == null ? null : v), zNum.pipe(z.number().int().min(0).max(3650)).nullable());
 export const zCurrency = z.string().regex(/^[A-Z]{3}$/);
 export const zBool = z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean());

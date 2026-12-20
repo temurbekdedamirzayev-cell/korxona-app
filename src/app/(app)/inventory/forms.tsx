@@ -7,9 +7,29 @@ import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { useT } from "@/lib/i18n/client";
 import { CURRENCIES, formatMoney } from "@/lib/money";
 import type { AccountOpt, Opt } from "../finance/forms";
-import { adjustStockAction, createProductAction, createProductionAction, createPurchaseAction, createSaleAction, updateProductAction } from "./actions";
+import { adjustStockAction, createProductAction, createProductionAction, createPurchaseAction, createSaleAction, createTransferAction, updateProductAction } from "./actions";
+import type { BranchOpt, BranchStock } from "./options";
 
 export type ProductOpt = { id: string; name: string; unit: string; kind: string; salePrice: string; quantity: string; avgCost: string };
+export type CustomerOpt = Opt & { type: string; creditLimit?: number | null; receivable?: number };
+
+/** Branch picker shared by all stock documents. */
+function BranchField({ name, label, branches, value, onChange, allowed }: {
+  name: string; label: string; branches: BranchOpt[]; value: string; onChange: (v: string) => void; allowed?: BranchOpt["kind"][];
+}) {
+  const { t } = useT();
+  const list = allowed ? branches.filter((b) => allowed.includes(b.kind)) : branches;
+  return (
+    <Fld name={name} label={label}>
+      <NativeSelect name={name} value={value} onChange={(e) => onChange(e.target.value)} required>
+        {list.map((b) => <option key={b.id} value={b.id}>{b.name} · {t.branches.kinds[b.kind]}</option>)}
+      </NativeSelect>
+    </Fld>
+  );
+}
+
+const firstOf = (branches: BranchOpt[], allowed?: BranchOpt["kind"][]) =>
+  (allowed ? branches.find((b) => allowed.includes(b.kind)) : branches[0])?.id ?? "";
 
 const UNITS = ["dona", "kg", "g", "l", "m", "m²", "m³", "list", "to'plam", "quti"];
 
@@ -50,9 +70,11 @@ export function ProductDialog({ product }: { product?: ProductOpt & { sku: strin
   );
 }
 
-export function AdjustStockDialog({ product, today }: { product: ProductOpt; today: string }) {
-  const { t } = useT();
+export function AdjustStockDialog({ product, today, branches, stock }: { product: ProductOpt; today: string; branches: BranchOpt[]; stock: BranchStock }) {
+  const { t, locale } = useT();
   const [dir, setDir] = useState<"in" | "out">("in");
+  const [branchId, setBranchId] = useState(firstOf(branches));
+  const have = stock[branchId]?.[product.id] ?? 0;
   return (
     <FormDialog trigger={<Button variant="ghost" size="icon" className="size-8"><PackagePlus /></Button>} title={`${product.name}: ${t.inventory.reasons.adjustment}`} action={adjustStockAction}>
       <input type="hidden" name="productId" value={product.id} />
@@ -69,6 +91,7 @@ export function AdjustStockDialog({ product, today }: { product: ProductOpt; tod
         {dir === "in" && <Fld name="unitCost" label={t.inventory.unitCost}><Input name="unitCost" inputMode="decimal" defaultValue={Number(product.avgCost) || ""} /></Fld>}
         <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
       </div>
+      <BranchField name="branchId" label={`${t.inventory.branch} (${t.inventory.stock}: ${have.toLocaleString(locale)} ${product.unit})`} branches={branches} value={branchId} onChange={setBranchId} />
       <Fld name="note" label={t.common.note}><Input name="note" /></Fld>
     </FormDialog>
   );
@@ -76,8 +99,10 @@ export function AdjustStockDialog({ product, today }: { product: ProductOpt; tod
 
 type Row = { key: number; productId: string; quantity: string; price: string };
 
-function LineEditor({ products, rows, setRows, withPrice, priceField, currency }: {
+function LineEditor({ products, rows, setRows, withPrice, priceField, currency, qtyOf }: {
   products: ProductOpt[]; rows: Row[]; setRows: (r: Row[]) => void; withPrice: boolean; priceField: "salePrice" | "avgCost"; currency: string;
+  /** quantity shown next to each product (the selected branch); defaults to the company total */
+  qtyOf?: (p: ProductOpt) => number;
 }) {
   const { t, locale } = useT();
   const update = (key: number, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -95,7 +120,7 @@ function LineEditor({ products, rows, setRows, withPrice, priceField, currency }
               update(r.key, { productId: e.target.value, price: np ? String(Number(np[priceField]) || "") : r.price });
             }}>
               <option value="">—</option>
-              {products.map((x) => <option key={x.id} value={x.id}>{x.name} ({Number(x.quantity)} {x.unit})</option>)}
+              {products.map((x) => <option key={x.id} value={x.id}>{x.name} ({qtyOf ? qtyOf(x) : Number(x.quantity)} {x.unit})</option>)}
             </NativeSelect>
             <Input inputMode="decimal" value={r.quantity} onChange={(e) => update(r.key, { quantity: e.target.value })} placeholder={p?.unit} />
             {withPrice ? <Input inputMode="decimal" value={r.price} onChange={(e) => update(r.key, { price: e.target.value })} /> : <span />}
@@ -113,20 +138,28 @@ function LineEditor({ products, rows, setRows, withPrice, priceField, currency }
   );
 }
 
-export function DocumentDialog({ kind, products, counterparties, accounts, baseCurrency, today }: {
-  kind: "sale" | "purchase"; products: ProductOpt[]; counterparties: (Opt & { type: string })[]; accounts: AccountOpt[]; baseCurrency: string; today: string;
+export function DocumentDialog({ kind, products, counterparties, accounts, baseCurrency, today, branches, stock }: {
+  kind: "sale" | "purchase"; products: ProductOpt[]; counterparties: CustomerOpt[]; accounts: AccountOpt[]; baseCurrency: string; today: string;
+  branches: BranchOpt[]; stock: BranchStock;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [rows, setRows] = useState<Row[]>([{ key: 1, productId: "", quantity: "", price: "" }]);
   const [currency, setCurrency] = useState(baseCurrency);
+  const [branchId, setBranchId] = useState(firstOf(branches));
+  const [cpId, setCpId] = useState("");
   const items = useMemo(
     () => rows.filter((r) => r.productId && Number(r.quantity) > 0).map((r) => ({ productId: r.productId, quantity: Number(r.quantity), price: Number(r.price) || 0 })),
     [rows],
   );
   const total = items.reduce((s, i) => s + i.quantity * i.price, 0);
   const sale = kind === "sale";
-  const list = sale ? products.filter((p) => p.kind === "product" || Number(p.quantity) > 0) : products;
+  const here = stock[branchId] ?? {};
+  // a sale can only take what the selected branch holds
+  const list = sale ? products.filter((p) => (here[p.id] ?? 0) > 0) : products;
   const cps = counterparties.filter((c) => c.type === "both" || c.type === (sale ? "customer" : "supplier"));
+  const cp = cps.find((c) => c.id === cpId);
+  // prefer the cash desk of the selected branch
+  const accs = [...accounts].sort((a, b) => Number(b.branchId === branchId) - Number(a.branchId === branchId));
   return (
     <FormDialog
       trigger={<Button><Plus />{sale ? t.inventory.newSale : t.inventory.newPurchase}</Button>}
@@ -136,24 +169,27 @@ export function DocumentDialog({ kind, products, counterparties, accounts, baseC
       onSuccess={() => setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }])}
     >
       <input type="hidden" name="items" value={JSON.stringify(items)} />
-      <div className="grid grid-cols-3 gap-3">
-        <Fld name="counterpartyId" label={sale ? t.inventory.customer : t.inventory.supplier} className="col-span-3 sm:col-span-1">
-          <NativeSelect name="counterpartyId" defaultValue=""><option value="">—</option>{cps.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect>
+      <div className="grid grid-cols-2 gap-3">
+        <BranchField name="branchId" label={t.inventory.branch} branches={branches} value={branchId} onChange={(v) => { setBranchId(v); if (sale) setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }]); }} />
+        <Fld name="counterpartyId" label={sale ? t.inventory.customer : t.inventory.supplier} hint={sale && cp ? creditHint(t, cp, baseCurrency, locale) : undefined}>
+          <NativeSelect name="counterpartyId" value={cpId} onChange={(e) => setCpId(e.target.value)}><option value="">—</option>{cps.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</NativeSelect>
         </Fld>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
         <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
         <Fld name="currency" label={t.common.currency}>
           <NativeSelect name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</NativeSelect>
         </Fld>
       </div>
       <Fld name="items" label={t.common.items}>
-        <LineEditor products={list} rows={rows} setRows={setRows} withPrice priceField={sale ? "salePrice" : "avgCost"} currency={currency} />
+        <LineEditor products={list} rows={rows} setRows={setRows} withPrice priceField={sale ? "salePrice" : "avgCost"} currency={currency} qtyOf={(p) => here[p.id] ?? 0} />
       </Fld>
       <div className="grid grid-cols-2 gap-3">
         <Fld name="paidAmount" label={`${t.inventory.paidNow} (${currency})`} hint={t.inventory.paidNowHint}>
           <Input name="paidAmount" inputMode="decimal" key={total} defaultValue={total ? String(Math.round(total * 100) / 100) : "0"} />
         </Fld>
         <Fld name="accountId" label={t.inventory.payToAccount}>
-          <NativeSelect name="accountId">{accounts.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</NativeSelect>
+          <NativeSelect name="accountId" key={branchId}>{accs.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.currency}</option>)}</NativeSelect>
         </Fld>
       </div>
       <Fld name="note" label={t.common.note}><Textarea name="note" rows={2} /></Fld>
@@ -161,12 +197,23 @@ export function DocumentDialog({ kind, products, counterparties, accounts, baseC
   );
 }
 
-export function ProductionDialog({ products, today }: { products: ProductOpt[]; today: string }) {
+function creditHint(t: ReturnType<typeof useT>["t"], cp: CustomerOpt, base: string, locale: string) {
+  const debt = `${t.finance.receivable}: ${formatMoney(Math.max(0, cp.receivable ?? 0), base, locale as never)}`;
+  if (cp.creditLimit == null) return debt;
+  const free = Math.max(0, cp.creditLimit - (cp.receivable ?? 0));
+  return `${debt} · ${t.finance.creditLimit}: ${formatMoney(cp.creditLimit, base, locale as never)} (${t.finance.creditAvailable}: ${formatMoney(free, base, locale as never)})`;
+}
+
+const PRODUCTION_KINDS: BranchOpt["kind"][] = ["production", "warehouse"];
+
+export function ProductionDialog({ products, today, branches, stock }: { products: ProductOpt[]; today: string; branches: BranchOpt[]; stock: BranchStock }) {
   const { t } = useT();
   const [rows, setRows] = useState<Row[]>([{ key: 1, productId: "", quantity: "", price: "" }]);
+  const [branchId, setBranchId] = useState(firstOf(branches, PRODUCTION_KINDS));
+  const here = stock[branchId] ?? {};
   const items = rows.filter((r) => r.productId && Number(r.quantity) > 0).map((r) => ({ productId: r.productId, quantity: Number(r.quantity) }));
   const outputs = products.filter((p) => p.kind === "product");
-  const inputs = products.filter((p) => p.kind === "raw_material" || Number(p.quantity) > 0);
+  const inputs = products.filter((p) => (here[p.id] ?? 0) > 0);
   return (
     <FormDialog trigger={<Button><Plus />{t.inventory.newProduction}</Button>} title={t.inventory.newProduction} action={createProductionAction} className="max-w-2xl" onSuccess={() => setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }])}>
       <input type="hidden" name="items" value={JSON.stringify(items)} />
@@ -177,13 +224,38 @@ export function ProductionDialog({ products, today }: { products: ProductOpt[]; 
         <Fld name="quantity" label={t.common.quantity}><Input name="quantity" inputMode="decimal" required /></Fld>
         <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
       </div>
+      <BranchField name="branchId" label={t.inventory.branch} branches={branches} allowed={PRODUCTION_KINDS} value={branchId} onChange={(v) => { setBranchId(v); setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }]); }} />
       <Fld name="items" label={t.inventory.inputs}>
-        <LineEditor products={inputs} rows={rows} setRows={setRows} withPrice={false} priceField="avgCost" currency="UZS" />
+        <LineEditor products={inputs} rows={rows} setRows={setRows} withPrice={false} priceField="avgCost" currency="UZS" qtyOf={(p) => here[p.id] ?? 0} />
       </Fld>
       <div className="grid grid-cols-2 gap-3">
         <Fld name="extraCost" label={`${t.inventory.cost} (+)`}><Input name="extraCost" inputMode="decimal" defaultValue="0" /></Fld>
         <Fld name="note" label={t.common.note}><Input name="note" /></Fld>
       </div>
+    </FormDialog>
+  );
+}
+
+export function TransferDialog({ products, today, branches, stock }: { products: ProductOpt[]; today: string; branches: BranchOpt[]; stock: BranchStock }) {
+  const { t } = useT();
+  const [rows, setRows] = useState<Row[]>([{ key: 1, productId: "", quantity: "", price: "" }]);
+  const [from, setFrom] = useState(firstOf(branches));
+  const [to, setTo] = useState(branches.find((b) => b.id !== firstOf(branches))?.id ?? "");
+  const here = stock[from] ?? {};
+  const items = rows.filter((r) => r.productId && Number(r.quantity) > 0).map((r) => ({ productId: r.productId, quantity: Number(r.quantity) }));
+  const reset = () => setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }]);
+  return (
+    <FormDialog trigger={<Button disabled={branches.length < 2}><Plus />{t.branches.newTransfer}</Button>} title={t.branches.newTransfer} action={createTransferAction} className="max-w-2xl" onSuccess={reset}>
+      <input type="hidden" name="items" value={JSON.stringify(items)} />
+      <div className="grid grid-cols-3 gap-3">
+        <BranchField name="fromBranchId" label={t.branches.from} branches={branches} value={from} onChange={(v) => { setFrom(v); reset(); }} />
+        <BranchField name="toBranchId" label={t.branches.to} branches={branches.filter((b) => b.id !== from)} value={to} onChange={setTo} />
+        <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
+      </div>
+      <Fld name="items" label={t.common.items}>
+        <LineEditor products={products.filter((p) => (here[p.id] ?? 0) > 0)} rows={rows} setRows={setRows} withPrice={false} priceField="avgCost" currency="UZS" qtyOf={(p) => here[p.id] ?? 0} />
+      </Fld>
+      <Fld name="note" label={t.common.note}><Input name="note" /></Fld>
     </FormDialog>
   );
 }

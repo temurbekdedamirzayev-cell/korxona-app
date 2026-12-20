@@ -3,10 +3,11 @@ import { schema, type Tx } from "@/db";
 import type { Locale } from "@/lib/i18n";
 import { DEFAULT_CATEGORIES } from "./accounting";
 import { startTrial } from "./billing";
+import { MAIN_BRANCH_NAME } from "./branches";
 
 /**
  * Creates a tenant with sensible defaults: owner membership, trial subscription,
- * cash + bank accounts and a starter chart of categories. Runs in system mode.
+ * a main branch (warehouse), cash + bank accounts and a starter chart of categories. Runs in system mode.
  */
 export async function createCompany(
   tx: Tx,
@@ -23,6 +24,7 @@ export async function createCompany(
     cash: { uz: "Asosiy kassa", ru: "Основная касса", en: "Main cash desk" },
     bank: { uz: "Bank hisobi", ru: "Расчётный счёт", en: "Bank account" },
   };
+  await tx.insert(schema.branches).values({ companyId, name: MAIN_BRANCH_NAME[input.locale], kind: "warehouse" });
   await tx.insert(schema.accounts).values([
     { companyId, name: names.cash[input.locale], type: "cash", currency: company!.baseCurrency },
     { companyId, name: names.bank[input.locale], type: "bank", currency: company!.baseCurrency },

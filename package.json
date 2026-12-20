@@ -12,7 +12,8 @@
     "db:seed": "tsx --conditions=react-server scripts/seed.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "sim": "tsx --conditions=react-server scripts/simulate-businesses.ts"
+    "sim": "tsx --conditions=react-server scripts/simulate-businesses.ts",
+    "sim:branches": "tsx --conditions=react-server scripts/simulate-branches.ts"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.3.5",

@@ -7,10 +7,12 @@ import { tenantAction, zBool, zCurrency, zDate, zId, zNonNeg, zOptId, zOptText, 
 import { assertLimit } from "@/lib/services/billing";
 import { audit } from "@/lib/services/audit";
 import {
-  createProduction, createPurchase, createSale, stockIn, stockOut, type LowStockEvent,
+  createProduction, createPurchase, createSale, createTransfer, stockIn, stockOut, type LowStockEvent,
 } from "@/lib/services/inventory";
 import { notifyCompany } from "@/lib/services/telegram";
 import { toDb } from "@/lib/money";
+import { AppError } from "@/lib/errors";
+import { getBranch } from "@/lib/services/branches";
 
 const line = z.object({ productId: zId, quantity: zPos, price: zNonNeg });
 
@@ -70,11 +72,13 @@ export const updateProductAction = tenantAction(
 export const adjustStockAction = tenantAction(
   {
     permission: "inventory.manage",
-    schema: z.object({ productId: zId, direction: z.enum(["in", "out"]), quantity: zPos, unitCost: zNonNeg.default(0), date: zDate, note: zOptText(300) }),
+    schema: z.object({ productId: zId, branchId: zId, direction: z.enum(["in", "out"]), quantity: zPos, unitCost: zNonNeg.default(0), date: zDate, note: zOptText(300) }),
   },
   async (input, ctx, tx) => {
+    const branch = await getBranch(tx, ctx.companyId, input.branchId);
+    if (!branch || branch.isArchived) throw new AppError("branches.unavailable");
     const events: LowStockEvent[] = [];
-    const base = { productId: input.productId, quantity: input.quantity, date: input.date, reason: "adjustment" as const, note: input.note };
+    const base = { productId: input.productId, branchId: branch.id, quantity: input.quantity, date: input.date, reason: "adjustment" as const, note: input.note };
     if (input.direction === "in") await stockIn(tx, ctx, { ...base, unitCost: input.unitCost });
     else await stockOut(tx, ctx, base, events);
     await audit(tx, ctx, `stock_${input.direction}`, "product", input.productId, input);
@@ -84,6 +88,7 @@ export const adjustStockAction = tenantAction(
 
 const docSchema = z.object({
   date: zDate,
+  branchId: zId,
   counterpartyId: zOptId,
   currency: zCurrency,
   items: z.array(line).min(1),
@@ -108,6 +113,7 @@ export const createProductionAction = tenantAction(
     permission: "inventory.manage",
     schema: z.object({
       date: zDate,
+      branchId: zId,
       productId: zId,
       quantity: zPos,
       items: z.array(z.object({ productId: zId, quantity: zPos })).min(1),
@@ -119,5 +125,24 @@ export const createProductionAction = tenantAction(
     const { production, events } = await createProduction(tx, ctx, { ...input, inputs: input.items });
     await audit(tx, ctx, "create", "production", production.id, { productId: input.productId, quantity: input.quantity });
     notifyLowStock(ctx.companyId, events);
+  },
+);
+
+export const createTransferAction = tenantAction(
+  {
+    permission: "inventory.manage",
+    schema: z.object({
+      date: zDate,
+      fromBranchId: zId,
+      toBranchId: zId,
+      items: z.array(z.object({ productId: zId, quantity: zPos })).min(1),
+      note: zOptText(500),
+    }),
+  },
+  async (input, ctx, tx) => {
+    const doc = await createTransfer(tx, ctx, input);
+    await audit(tx, ctx, "create", "transfer", doc.id, {
+      number: doc.number, from: input.fromBranchId, to: input.toBranchId, items: input.items.length, totalCost: doc.totalCost,
+    });
   },
 );

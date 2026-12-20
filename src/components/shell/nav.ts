@@ -4,7 +4,7 @@ import type { Dict } from "@/lib/i18n";
 export type NavIcon =
   | "dashboard" | "transactions" | "accounts" | "categories" | "currencies" | "counterparties"
   | "products" | "movements" | "sales" | "purchases" | "production" | "employees" | "payroll"
-  | "advances" | "reports" | "ai" | "company" | "members" | "billing" | "telegram" | "audit" | "admin";
+  | "advances" | "reports" | "ai" | "company" | "members" | "billing" | "telegram" | "audit" | "admin" | "branches" | "transfers";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavGroup = { label: string | null; items: NavItem[] };
@@ -35,6 +35,7 @@ export function buildNav(t: Dict, perms: Set<Permission>, isSuperAdmin: boolean)
         { href: "/inventory/sales", label: t.nav.sales, icon: "sales", perm: "sales.manage" },
         { href: "/inventory/purchases", label: t.nav.purchases, icon: "purchases", perm: "inventory.manage" },
         { href: "/inventory/production", label: t.nav.production, icon: "production", perm: "inventory.manage" },
+        { href: "/inventory/transfers", label: t.nav.transfers, icon: "transfers", perm: "inventory.view" },
         { href: "/inventory/movements", label: t.nav.movements, icon: "movements", perm: "inventory.view" },
       ],
     },
@@ -54,6 +55,7 @@ export function buildNav(t: Dict, perms: Set<Permission>, isSuperAdmin: boolean)
       label: t.nav.settings,
       items: [
         { href: "/settings/company", label: t.nav.company, icon: "company", perm: "settings.manage" },
+        { href: "/settings/branches", label: t.nav.branches, icon: "branches", perm: "settings.manage" },
         { href: "/settings/members", label: t.nav.members, icon: "members", perm: "members.manage" },
         { href: "/settings/billing", label: t.nav.billing, icon: "billing", perm: "billing.manage" },
         { href: "/settings/telegram", label: t.nav.telegram, icon: "telegram", perm: "telegram.manage" },

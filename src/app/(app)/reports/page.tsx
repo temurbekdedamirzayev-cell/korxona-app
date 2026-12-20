@@ -4,7 +4,7 @@ import { schema, withTenant } from "@/db";
 import { requirePagePermission } from "@/lib/auth/context";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { formatMoney, formatNumber, num } from "@/lib/money";
-import { cashFlow, debtTotals, inventoryReport, profitAndLoss } from "@/lib/services/reports";
+import { branchProfit, cashFlow, debtTotals, inventoryReport, profitAndLoss, receivablesAging } from "@/lib/services/reports";
 import { PageHeader } from "@/components/page-header";
 import { resolvePeriod } from "@/components/period-tabs";
 import { PrintButton } from "@/components/print-button";
@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-const TABS = ["pnl", "cashflow", "inventory", "payroll", "debts"] as const;
+const TABS = ["pnl", "branches", "cashflow", "inventory", "payroll", "debts", "aging"] as const;
 type Tab = (typeof TABS)[number];
 
 export default async function ReportsPage(props: PageProps<"/reports">) {
@@ -25,7 +25,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
   const period = resolvePeriod(sp.p, ctx.company.timezone, sp.from, sp.to);
   const range = { from: period.from, to: period.to };
   const m = (v: number | string, c = ctx.baseCurrency) => formatMoney(v, c, locale);
-  const labels: Record<Tab, string> = { pnl: t.reports.pnl, cashflow: t.reports.cashflow, inventory: t.reports.inventory, payroll: t.reports.payroll, debts: t.reports.debts };
+  const labels: Record<Tab, string> = { pnl: t.reports.pnl, cashflow: t.reports.cashflow, inventory: t.reports.inventory, payroll: t.reports.payroll, debts: t.reports.debts, branches: t.reports.byBranch, aging: t.reports.aging };
 
   let body: React.ReactNode = null;
 
@@ -48,6 +48,96 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
             <TR>
               <TD className="text-base">{t.dashboard.netProfit}</TD>
               <TD className={cn("text-right text-base tabular", p.netProfit >= 0 ? "text-success" : "text-destructive")}>{m(p.netProfit)}</TD>
+            </TR>
+          </TFoot>
+        </Table>
+      </Card>
+    );
+  }
+
+  if (tab === "branches") {
+    const rows = await withTenant(ctx.companyId, (tx) => branchProfit(tx, ctx.companyId, range));
+    const sum = (k: "salesRevenue" | "cogs" | "otherIncome" | "opex" | "payroll" | "netProfit") => rows.reduce((a, r) => a + r[k], 0);
+    const kinds = t.branches.kinds as Record<string, string>;
+    body = (
+      <Card className="overflow-hidden">
+        <Table>
+          <THead>
+            <TR>
+              <TH>{t.inventory.branch}</TH><TH className="text-right">{t.reports.salesRevenue}</TH><TH className="text-right">{t.reports.cogs}</TH>
+              <TH className="text-right">{t.reports.otherIncome}</TH><TH className="text-right">{t.reports.operatingExpenses}</TH>
+              <TH className="text-right">{t.reports.payrollExpenses}</TH><TH className="text-right">{t.dashboard.netProfit}</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {rows.map((r) => (
+              <TR key={r.branchId ?? "none"}>
+                <TD>
+                  <div className="font-medium">{r.name ?? t.reports.companyWide}</div>
+                  {r.kind && <div className="text-xs text-muted-foreground">{kinds[r.kind]}</div>}
+                </TD>
+                <TD className="text-right tabular">{m(r.salesRevenue)}</TD>
+                <TD className="text-right tabular text-muted-foreground">−{m(r.cogs)}</TD>
+                <TD className="text-right tabular">{m(r.otherIncome)}</TD>
+                <TD className="text-right tabular text-muted-foreground">−{m(r.opex)}</TD>
+                <TD className="text-right tabular text-muted-foreground">−{m(r.payroll)}</TD>
+                <TD className={cn("text-right font-semibold tabular", r.netProfit >= 0 ? "text-success" : "text-destructive")}>{m(r.netProfit)}</TD>
+              </TR>
+            ))}
+          </TBody>
+          <TFoot>
+            <TR>
+              <TD>{t.common.total}</TD>
+              <TD className="text-right tabular">{m(sum("salesRevenue"))}</TD><TD className="text-right tabular">−{m(sum("cogs"))}</TD>
+              <TD className="text-right tabular">{m(sum("otherIncome"))}</TD><TD className="text-right tabular">−{m(sum("opex"))}</TD>
+              <TD className="text-right tabular">−{m(sum("payroll"))}</TD>
+              <TD className={cn("text-right tabular", sum("netProfit") >= 0 ? "text-success" : "text-destructive")}>{m(sum("netProfit"))}</TD>
+            </TR>
+          </TFoot>
+        </Table>
+      </Card>
+    );
+  }
+
+  if (tab === "aging") {
+    const rows = await withTenant(ctx.companyId, (tx) => receivablesAging(tx, ctx.companyId, range.to));
+    const keys = ["current", "d30", "d60", "d90", "d90plus"] as const;
+    const head = { current: t.reports.agingCurrent, d30: t.reports.aging30, d60: t.reports.aging60, d90: t.reports.aging90, d90plus: t.reports.aging90plus };
+    body = (
+      <Card className="overflow-hidden">
+        <Table>
+          <THead>
+            <TR>
+              <TH>{t.inventory.customer}</TH>
+              {keys.map((k) => <TH key={k} className="text-right">{head[k]}</TH>)}
+              <TH className="text-right">{t.common.total}</TH><TH className="text-right">{t.reports.limitUsed}</TH>
+            </TR>
+          </THead>
+          <TBody>
+            {rows.map((r) => (
+              <TR key={r.id}>
+                <TD>
+                  <div className="font-medium">{r.name}</div>
+                  <div className="text-xs text-muted-foreground">{t.finance.paymentTermDays}: {r.termDays}</div>
+                </TD>
+                {keys.map((k) => (
+                  <TD key={k} className={cn("text-right tabular", k !== "current" && r[k] > 0 && "text-destructive", r[k] === 0 && "text-muted-foreground")}>{r[k] ? m(r[k]) : "—"}</TD>
+                ))}
+                <TD className="text-right font-semibold tabular">{m(r.total)}</TD>
+                <TD className="text-right tabular">
+                  {r.creditLimit == null ? "—" : (
+                    <Badge variant={r.total > r.creditLimit * 0.9 ? "warning" : "secondary"}>{r.creditLimit ? Math.round((r.total / r.creditLimit) * 100) : 100}%</Badge>
+                  )}
+                </TD>
+              </TR>
+            ))}
+            {!rows.length && <TR><TD colSpan={8} className="text-center text-muted-foreground">{t.common.noData}</TD></TR>}
+          </TBody>
+          <TFoot>
+            <TR>
+              <TD>{t.common.total}</TD>
+              {keys.map((k) => <TD key={k} className="text-right tabular">{m(rows.reduce((a, r) => a + r[k], 0))}</TD>)}
+              <TD className="text-right tabular">{m(rows.reduce((a, r) => a + r.total, 0))}</TD><TD />
             </TR>
           </TFoot>
         </Table>

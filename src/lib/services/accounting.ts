@@ -4,6 +4,7 @@ import { schema, type Tx } from "@/db";
 import { AppError } from "@/lib/errors";
 import { num, round2, toDb } from "@/lib/money";
 import { getRate } from "./rates";
+import { assertBranch } from "./branches";
 
 export type SvcCtx = { companyId: string; userId: string | null; baseCurrency: string };
 
@@ -20,6 +21,8 @@ export type NewTransaction = {
   toAmount?: number | null;
   categoryId?: string | null;
   counterpartyId?: string | null;
+  /** branch for the branch P&L; defaults to the account's branch */
+  branchId?: string | null;
   description?: string | null;
   source?: TxSource;
   refType?: string | null;
@@ -46,8 +49,8 @@ export async function accountBalances(tx: Tx, companyId: string, ids?: string[])
 }
 
 async function lockAccount(tx: Tx, companyId: string, accountId: string) {
-  const res = await tx.execute<{ id: string; currency: string; name: string }>(
-    sql`select id, currency, name from accounts where id = ${accountId} and company_id = ${companyId} and not is_archived for update`,
+  const res = await tx.execute<{ id: string; currency: string; name: string; branch_id: string | null }>(
+    sql`select id, currency, name, branch_id from accounts where id = ${accountId} and company_id = ${companyId} and not is_archived for update`,
   );
   const acc = res.rows[0];
   if (!acc) throw new AppError("errors.notFound");
@@ -97,6 +100,9 @@ export async function createTransaction(tx: Tx, ctx: SvcCtx, input: NewTransacti
     if (bal + 1e-9 < amount) throw new AppError("finance.insufficientFunds", `${acc.name}: ${bal.toFixed(2)} ${acc.currency}`);
   }
 
+  const branchId = input.branchId !== undefined ? input.branchId : acc.branch_id;
+  if (input.branchId) await assertBranch(tx, ctx.companyId, input.branchId);
+
   let categoryId = input.categoryId ?? null;
   if (!categoryId && input.type !== "transfer" && !input.counterpartyId && input.description) {
     categoryId = await guessCategory(tx, ctx.companyId, input.type, input.description);
@@ -117,6 +123,7 @@ export async function createTransaction(tx: Tx, ctx: SvcCtx, input: NewTransacti
       toAmount: toAmount == null ? null : toDb(toAmount),
       categoryId: input.type === "transfer" ? null : categoryId,
       counterpartyId: input.counterpartyId ?? null,
+      branchId: branchId ?? null,
       description: input.description ?? null,
       source: input.source ?? "manual",
       refType: input.refType ?? null,

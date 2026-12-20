@@ -9,12 +9,14 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { EmployeeDialog } from "../forms";
+import { listBranches } from "@/lib/services/branches";
 
 export default async function EmployeesPage() {
   const ctx = await requirePagePermission("hr.view");
   const [t, locale] = await Promise.all([getT(), getLocale()]);
-  const rows = await withTenant(ctx.companyId, (tx) =>
-    tx
+  const { rows, branches } = await withTenant(ctx.companyId, async (tx) => ({
+    branches: (await listBranches(tx, ctx.companyId)).map((b) => ({ id: b.id, name: b.name })),
+    rows: await tx
       .select({
         e: schema.employees,
         pendingAdvances: sql<string>`(select coalesce(sum(amount),0) from salary_advances a where a.employee_id = "employees"."id" and a.payroll_item_id is null)`,
@@ -22,14 +24,15 @@ export default async function EmployeesPage() {
       .from(schema.employees)
       .where(eq(schema.employees.companyId, ctx.companyId))
       .orderBy(asc(schema.employees.isActive), asc(schema.employees.fullName)),
-  );
+  }));
+  const branchName = new Map(branches.map((b) => [b.id, b.name]));
   rows.sort((a, b) => Number(b.e.isActive) - Number(a.e.isActive));
   const manage = ctx.permissions.has("hr.manage") && !ctx.readOnly;
   const m = (v: string) => formatMoney(v, ctx.baseCurrency, locale);
   const fund = rows.filter((r) => r.e.isActive && r.e.salaryType === "monthly").reduce((s, r) => s + Number(r.e.salaryAmount), 0);
   return (
     <>
-      <PageHeader title={t.nav.employees} description={`${t.hr.salaryTypes.monthly}: ${m(String(fund))}`}>{manage && <EmployeeDialog />}</PageHeader>
+      <PageHeader title={t.nav.employees} description={`${t.hr.salaryTypes.monthly}: ${m(String(fund))}`}>{manage && <EmployeeDialog branches={branches} />}</PageHeader>
       <Card className="overflow-hidden">
         {rows.length === 0 ? <EmptyState title={t.common.noData} icon={<UserRound />} /> : (
           <Table>
@@ -38,12 +41,12 @@ export default async function EmployeesPage() {
               {rows.map(({ e, pendingAdvances }) => (
                 <TR key={e.id} className={e.isActive ? "" : "opacity-55"}>
                   <TD><div className="font-medium">{e.fullName}</div>{e.phone && <div className="text-xs text-muted-foreground">{e.phone}</div>}</TD>
-                  <TD className="text-muted-foreground">{e.position ?? "—"}</TD>
+                  <TD className="text-muted-foreground">{e.position ?? "—"}{e.branchId && branchName.get(e.branchId) ? <div className="text-xs">{branchName.get(e.branchId)}</div> : null}</TD>
                   <TD><Badge variant="secondary">{t.hr.salaryTypes[e.salaryType]}</Badge></TD>
                   <TD className="text-right font-semibold tabular">{m(e.salaryAmount)}</TD>
                   <TD className="text-right tabular">{Number(pendingAdvances) > 0 ? <span className="text-warning">{m(pendingAdvances)}</span> : "—"}</TD>
                   <TD><Badge variant={e.isActive ? "success" : "outline"}>{e.isActive ? t.hr.active : t.hr.inactive}</Badge></TD>
-                  {manage && <TD className="w-12 text-right"><EmployeeDialog employee={e} /></TD>}
+                  {manage && <TD className="w-12 text-right"><EmployeeDialog employee={e} branches={branches} /></TD>}
                 </TR>
               ))}
             </TBody>

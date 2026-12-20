@@ -6,6 +6,7 @@ import { num, round2, round3, round4, toDb } from "@/lib/money";
 import { getRate } from "./rates";
 import { createTransaction, type SvcCtx } from "./accounting";
 import { nextNumber } from "./counters";
+import { getBranch, type BranchKind } from "./branches";
 
 type Reason = (typeof schema.movementReasonEnum.enumValues)[number];
 
@@ -20,8 +21,28 @@ async function lockProduct(tx: Tx, companyId: string, productId: string) {
   return { ...p, quantity: num(p.quantity), avgCost: num(p.avg_cost), minStock: num(p.min_stock) };
 }
 
+/**
+ * Locks (creating if needed) the stock row of one product in one branch.
+ * Lock order everywhere: product row first, then branch rows by branch id —
+ * concurrent documents therefore never deadlock.
+ */
+async function lockBranchQty(tx: Tx, companyId: string, branchId: string, productId: string) {
+  await tx.execute(sql`
+    insert into branch_stock (company_id, branch_id, product_id, quantity) values (${companyId}, ${branchId}, ${productId}, 0)
+    on conflict (branch_id, product_id) do nothing`);
+  const res = await tx.execute<{ quantity: string }>(
+    sql`select quantity from branch_stock where branch_id = ${branchId} and product_id = ${productId} for update`,
+  );
+  return num(res.rows[0]!.quantity);
+}
+
+async function setBranchQty(tx: Tx, branchId: string, productId: string, q: number) {
+  await tx.execute(sql`update branch_stock set quantity = ${toDb(q, 3)} where branch_id = ${branchId} and product_id = ${productId}`);
+}
+
 type MoveBase = {
   productId: string;
+  branchId: string;
   quantity: number;
   date: string;
   reason: Reason;
@@ -30,22 +51,26 @@ type MoveBase = {
   note?: string | null;
 };
 
-/** Receive stock; recomputes the moving weighted average cost. `unitCost` is in base currency. */
+/** Receive stock into a branch; recomputes the company-wide moving weighted average cost (base currency). */
 export async function stockIn(tx: Tx, ctx: SvcCtx, m: MoveBase & { unitCost: number }) {
   const p = await lockProduct(tx, ctx.companyId, m.productId);
+  const bq = await lockBranchQty(tx, ctx.companyId, m.branchId, m.productId);
   const q = round3(m.quantity);
   const prevQty = Math.max(p.quantity, 0);
   const newQty = round3(p.quantity + q);
+  const newBranchQty = round3(bq + q);
   const newAvg = prevQty + q > 0 ? round4((prevQty * p.avgCost + q * m.unitCost) / (prevQty + q)) : round4(m.unitCost);
   await tx.insert(schema.stockMovements).values({
     companyId: ctx.companyId,
     productId: p.id,
+    branchId: m.branchId,
     type: "in",
     reason: m.reason,
     quantity: toDb(q, 3),
     unitCost: toDb(m.unitCost, 4),
     totalCost: toDb(round2(q * m.unitCost)),
     balanceAfter: toDb(newQty, 3),
+    branchBalanceAfter: toDb(newBranchQty, 3),
     avgCostAfter: toDb(newAvg, 4),
     date: m.date,
     refType: m.refType ?? null,
@@ -57,24 +82,34 @@ export async function stockIn(tx: Tx, ctx: SvcCtx, m: MoveBase & { unitCost: num
     .update(schema.products)
     .set({ quantity: toDb(newQty, 3), avgCost: toDb(newAvg, 4) })
     .where(eq(schema.products.id, p.id));
+  await setBranchQty(tx, m.branchId, p.id, newBranchQty);
   return { unitCost: m.unitCost, quantity: newQty };
 }
 
-/** Issue stock at the current average cost. Throws when stock is insufficient. */
-export async function stockOut(tx: Tx, ctx: SvcCtx, m: MoveBase, events?: LowStockEvent[]) {
+/**
+ * Issue stock from a branch at the current average cost. Throws when the branch
+ * does not hold enough — stock sitting in another branch has to be transferred first.
+ */
+export async function stockOut(tx: Tx, ctx: SvcCtx, m: MoveBase, events?: LowStockEvent[], branchName?: string) {
   const p = await lockProduct(tx, ctx.companyId, m.productId);
+  const bq = await lockBranchQty(tx, ctx.companyId, m.branchId, m.productId);
   const q = round3(m.quantity);
-  if (p.quantity + 1e-9 < q) throw new AppError("inventory.insufficientStock", `${p.name} (${p.quantity} ${p.unit})`);
+  if (bq + 1e-9 < q) {
+    throw new AppError("inventory.insufficientStock", `${p.name}${branchName ? ` — ${branchName}` : ""} (${bq} ${p.unit})`);
+  }
   const newQty = round3(p.quantity - q);
+  const newBranchQty = round3(bq - q);
   await tx.insert(schema.stockMovements).values({
     companyId: ctx.companyId,
     productId: p.id,
+    branchId: m.branchId,
     type: "out",
     reason: m.reason,
     quantity: toDb(q, 3),
     unitCost: toDb(p.avgCost, 4),
     totalCost: toDb(round2(q * p.avgCost)),
     balanceAfter: toDb(newQty, 3),
+    branchBalanceAfter: toDb(newBranchQty, 3),
     avgCostAfter: toDb(p.avgCost, 4),
     date: m.date,
     refType: m.refType ?? null,
@@ -83,8 +118,10 @@ export async function stockOut(tx: Tx, ctx: SvcCtx, m: MoveBase, events?: LowSto
     createdBy: ctx.userId,
   });
   await tx.update(schema.products).set({ quantity: toDb(newQty, 3) }).where(eq(schema.products.id, p.id));
+  await setBranchQty(tx, m.branchId, p.id, newBranchQty);
 
-  if (p.minStock > 0 && newQty <= p.minStock && p.quantity > p.minStock) {
+  // transfers do not change the company total, so they never trigger the alert
+  if (m.reason !== "transfer_out" && p.minStock > 0 && newQty <= p.minStock && p.quantity > p.minStock) {
     const ev = { productId: p.id, name: p.name, quantity: newQty, minStock: p.minStock, unit: p.unit };
     events?.push(ev);
     await tx.insert(schema.notifications).values({
@@ -97,10 +134,19 @@ export async function stockOut(tx: Tx, ctx: SvcCtx, m: MoveBase, events?: LowSto
   return { unitCost: p.avgCost, quantity: newQty };
 }
 
+/** Branch must exist in this company, be active and (optionally) be of an allowed kind. */
+async function activeBranch(tx: Tx, ctx: SvcCtx, branchId: string, allowed?: BranchKind[]) {
+  const b = await getBranch(tx, ctx.companyId, branchId);
+  if (!b || b.isArchived) throw new AppError("branches.unavailable");
+  if (allowed && !allowed.includes(b.kind)) throw new AppError("branches.wrongKind", b.name);
+  return b;
+}
+
 type Line = { productId: string; quantity: number; price: number };
 
 export type SaleInput = {
   date: string;
+  branchId: string;
   counterpartyId: string | null;
   currency: string;
   items: Line[];
@@ -109,11 +155,38 @@ export type SaleInput = {
   note: string | null;
 };
 
+/** Receivable of one customer in base currency (credit sales minus their payments). */
+export async function customerReceivable(tx: Tx, companyId: string, counterpartyId: string) {
+  const res = await tx.execute<{ v: string }>(sql`
+    select coalesce((select sum(total_base) from sales where company_id = ${companyId} and counterparty_id = ${counterpartyId}), 0)
+      - coalesce((select sum(amount_base) from transactions where company_id = ${companyId} and counterparty_id = ${counterpartyId}
+                  and type = 'income' and category_id is null), 0) v`);
+  return num(res.rows[0]!.v);
+}
+
 export async function createSale(tx: Tx, ctx: SvcCtx, input: SaleInput) {
+  const branch = await activeBranch(tx, ctx, input.branchId);
   const rate = await getRate(tx, ctx.companyId, ctx.baseCurrency, input.currency, input.date);
   const total = round2(input.items.reduce((s, i) => s + i.quantity * i.price, 0));
   if (input.paidAmount > total + 0.001) throw new AppError("errors.validation");
   if (input.paidAmount < total && !input.counterpartyId) throw new AppError("errors.validation", "counterparty");
+
+  // Credit limit: the customer row is locked so two concurrent credit sales cannot both slip under it.
+  if (input.counterpartyId) {
+    const res = await tx.execute<{ name: string; credit_limit: string | null }>(
+      sql`select name, credit_limit from counterparties where id = ${input.counterpartyId} and company_id = ${ctx.companyId} for update`,
+    );
+    const cp = res.rows[0];
+    if (!cp) throw new AppError("errors.notFound");
+    const unpaidBase = round2((total - input.paidAmount) * rate);
+    if (cp.credit_limit != null && unpaidBase > 0) {
+      const limit = num(cp.credit_limit);
+      const debt = await customerReceivable(tx, ctx.companyId, input.counterpartyId);
+      if (debt + unpaidBase > limit + 0.005) {
+        throw new AppError("inventory.creditLimitExceeded", `${cp.name}: ${round2(debt)} + ${unpaidBase} > ${limit} ${ctx.baseCurrency}`);
+      }
+    }
+  }
 
   const number = await nextNumber(tx, ctx.companyId, "sale");
   const [sale] = await tx
@@ -122,6 +195,7 @@ export async function createSale(tx: Tx, ctx: SvcCtx, input: SaleInput) {
       companyId: ctx.companyId,
       number,
       date: input.date,
+      branchId: branch.id,
       counterpartyId: input.counterpartyId,
       currency: input.currency,
       rate: rate.toFixed(12),
@@ -136,7 +210,13 @@ export async function createSale(tx: Tx, ctx: SvcCtx, input: SaleInput) {
   const events: LowStockEvent[] = [];
   let cost = 0;
   for (const it of input.items) {
-    const out = await stockOut(tx, ctx, { ...it, date: input.date, reason: "sale", refType: "sale", refId: sale!.id }, events);
+    const out = await stockOut(
+      tx,
+      ctx,
+      { ...it, branchId: branch.id, date: input.date, reason: "sale", refType: "sale", refId: sale!.id },
+      events,
+      branch.name,
+    );
     cost += it.quantity * out.unitCost;
     await tx.insert(schema.saleItems).values({
       companyId: ctx.companyId,
@@ -153,6 +233,7 @@ export async function createSale(tx: Tx, ctx: SvcCtx, input: SaleInput) {
   if (input.paidAmount > 0 && input.accountId) {
     await settle(tx, ctx, "income", input.accountId, input.paidAmount * rate, input.date, {
       counterpartyId: input.counterpartyId,
+      branchId: branch.id,
       source: "sale",
       refType: "sale",
       refId: sale!.id,
@@ -165,6 +246,7 @@ export async function createSale(tx: Tx, ctx: SvcCtx, input: SaleInput) {
 export type PurchaseInput = SaleInput;
 
 export async function createPurchase(tx: Tx, ctx: SvcCtx, input: PurchaseInput) {
+  const branch = await activeBranch(tx, ctx, input.branchId);
   const rate = await getRate(tx, ctx.companyId, ctx.baseCurrency, input.currency, input.date);
   const total = round2(input.items.reduce((s, i) => s + i.quantity * i.price, 0));
   if (input.paidAmount > total + 0.001) throw new AppError("errors.validation");
@@ -177,6 +259,7 @@ export async function createPurchase(tx: Tx, ctx: SvcCtx, input: PurchaseInput) 
       companyId: ctx.companyId,
       number,
       date: input.date,
+      branchId: branch.id,
       counterpartyId: input.counterpartyId,
       currency: input.currency,
       rate: rate.toFixed(12),
@@ -190,6 +273,7 @@ export async function createPurchase(tx: Tx, ctx: SvcCtx, input: PurchaseInput) 
   for (const it of input.items) {
     await stockIn(tx, ctx, {
       ...it,
+      branchId: branch.id,
       unitCost: round4(it.price * rate),
       date: input.date,
       reason: "purchase",
@@ -209,6 +293,7 @@ export async function createPurchase(tx: Tx, ctx: SvcCtx, input: PurchaseInput) 
   if (input.paidAmount > 0 && input.accountId) {
     await settle(tx, ctx, "expense", input.accountId, input.paidAmount * rate, input.date, {
       counterpartyId: input.counterpartyId,
+      branchId: branch.id,
       source: "purchase",
       refType: "purchase",
       refId: purchase!.id,
@@ -226,7 +311,7 @@ async function settle(
   accountId: string,
   amountBase: number,
   date: string,
-  extra: { counterpartyId: string | null; source: "sale" | "purchase"; refType: string; refId: string; description: string },
+  extra: { counterpartyId: string | null; branchId: string; source: "sale" | "purchase"; refType: string; refId: string; description: string },
 ) {
   const [acc] = await tx.select({ currency: schema.accounts.currency }).from(schema.accounts).where(eq(schema.accounts.id, accountId));
   if (!acc) throw new AppError("errors.notFound");
@@ -236,6 +321,7 @@ async function settle(
 
 export type ProductionInput = {
   date: string;
+  branchId: string;
   productId: string;
   quantity: number;
   inputs: { productId: string; quantity: number }[];
@@ -243,13 +329,16 @@ export type ProductionInput = {
   note: string | null;
 };
 
+/** Production consumes raw materials of a branch and puts the output into the same branch. Shops cannot produce. */
 export async function createProduction(tx: Tx, ctx: SvcCtx, input: ProductionInput) {
+  const branch = await activeBranch(tx, ctx, input.branchId, ["production", "warehouse"]);
   if (input.inputs.some((i) => i.productId === input.productId)) throw new AppError("errors.validation");
   const [prod] = await tx
     .insert(schema.productions)
     .values({
       companyId: ctx.companyId,
       date: input.date,
+      branchId: branch.id,
       productId: input.productId,
       quantity: toDb(input.quantity, 3),
       totalCost: "0",
@@ -265,8 +354,9 @@ export async function createProduction(tx: Tx, ctx: SvcCtx, input: ProductionInp
     const out = await stockOut(
       tx,
       ctx,
-      { ...i, date: input.date, reason: "production_out", refType: "production", refId: prod!.id },
+      { ...i, branchId: branch.id, date: input.date, reason: "production_out", refType: "production", refId: prod!.id },
       events,
+      branch.name,
     );
     const line = round2(i.quantity * out.unitCost);
     total += line;
@@ -282,6 +372,7 @@ export async function createProduction(tx: Tx, ctx: SvcCtx, input: ProductionInp
   const unitCost = round4(total / input.quantity);
   await stockIn(tx, ctx, {
     productId: input.productId,
+    branchId: branch.id,
     quantity: input.quantity,
     unitCost,
     date: input.date,
@@ -294,4 +385,62 @@ export async function createProduction(tx: Tx, ctx: SvcCtx, input: ProductionInp
     .set({ totalCost: toDb(round2(total)), unitCost: toDb(unitCost, 4) })
     .where(eq(schema.productions.id, prod!.id));
   return { production: prod!, events };
+}
+
+export type TransferInput = {
+  date: string;
+  fromBranchId: string;
+  toBranchId: string;
+  items: { productId: string; quantity: number }[];
+  note: string | null;
+};
+
+/**
+ * Moves goods between branches. Each line writes an "out" movement in the source
+ * and an "in" movement in the target at the current average cost, so the company
+ * quantity and the average cost stay exactly the same.
+ */
+export async function createTransfer(tx: Tx, ctx: SvcCtx, input: TransferInput) {
+  if (input.fromBranchId === input.toBranchId) throw new AppError("branches.sameBranch");
+  const from = await activeBranch(tx, ctx, input.fromBranchId);
+  const to = await activeBranch(tx, ctx, input.toBranchId);
+  const ids = input.items.map((i) => i.productId);
+  if (new Set(ids).size !== ids.length) throw new AppError("errors.validation");
+
+  const number = await nextNumber(tx, ctx.companyId, "transfer");
+  const [doc] = await tx
+    .insert(schema.stockTransfers)
+    .values({
+      companyId: ctx.companyId,
+      number,
+      date: input.date,
+      fromBranchId: from.id,
+      toBranchId: to.id,
+      totalCost: "0",
+      note: input.note,
+      createdBy: ctx.userId,
+    })
+    .returning();
+
+  // lock branch rows in a fixed order (by branch id) to avoid deadlocks with a reverse transfer
+  const [first, second] = from.id < to.id ? [from.id, to.id] : [to.id, from.id];
+  let total = 0;
+  for (const it of input.items) {
+    await lockProduct(tx, ctx.companyId, it.productId);
+    await lockBranchQty(tx, ctx.companyId, first, it.productId);
+    await lockBranchQty(tx, ctx.companyId, second, it.productId);
+    const base = { productId: it.productId, quantity: it.quantity, date: input.date, refType: "transfer", refId: doc!.id, note: input.note };
+    const out = await stockOut(tx, ctx, { ...base, branchId: from.id, reason: "transfer_out" }, undefined, from.name);
+    await stockIn(tx, ctx, { ...base, branchId: to.id, reason: "transfer_in", unitCost: out.unitCost });
+    total += it.quantity * out.unitCost;
+    await tx.insert(schema.stockTransferItems).values({
+      companyId: ctx.companyId,
+      transferId: doc!.id,
+      productId: it.productId,
+      quantity: toDb(it.quantity, 3),
+      unitCost: toDb(out.unitCost, 4),
+    });
+  }
+  await tx.update(schema.stockTransfers).set({ totalCost: toDb(round2(total)) }).where(eq(schema.stockTransfers.id, doc!.id));
+  return { ...doc!, totalCost: toDb(round2(total)) };
 }

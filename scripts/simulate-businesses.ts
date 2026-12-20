@@ -86,6 +86,7 @@ async function simulate(b: Business, idx: number, testerId: string): Promise<Res
 
   const company = await withSystem(async (tx) => createCompany(tx, { name: b.name, ownerId: testerId, locale: "uz", baseCurrency: b.base }));
   const ctx: SvcCtx = { companyId: company.id, userId: testerId, baseCurrency: b.base };
+  const [{ id: mainBranch }] = (await withSystem((tx) => tx.select({ id: schema.branches.id }).from(schema.branches).where(eq(schema.branches.companyId, company.id)))) as [{ id: string }];
   const today = todayISO();
   const start = addDaysISO(today, -(DAYS - 1));
   const dayNo = (d: string) => Math.round((Date.parse(d) - Date.parse(start)) / 86_400_000);
@@ -174,11 +175,11 @@ async function simulate(b: Business, idx: number, testerId: string): Promise<Res
           const total = items.reduce((s, i) => s + i.quantity * i.price, 0);
           const paidShare = pick([1, 1, 0.7, 0]);
           const acc = payAccount(buyCur, "bank")!;
-          const p = await attempt(tx, (sp) => createPurchase(sp, ctx, { date: d, counterpartyId: pick(setup.suppliers).id, currency: buyCur, items, paidAmount: round(total * paidShare, 2), accountId: acc.id, note: null }));
+          const p = await attempt(tx, (sp) => createPurchase(sp, ctx, { branchId: mainBranch, date: d, counterpartyId: pick(setup.suppliers).id, currency: buyCur, items, paidAmount: round(total * paidShare, 2), accountId: acc.id, note: null }));
           if (p) stats.purchases++;
           else {
             // cannot pay now → take it on credit
-            const p2 = await attempt(tx, (sp) => createPurchase(sp, ctx, { date: d, counterpartyId: pick(setup.suppliers).id, currency: buyCur, items, paidAmount: 0, accountId: null, note: "kredit" }));
+            const p2 = await attempt(tx, (sp) => createPurchase(sp, ctx, { branchId: mainBranch, date: d, counterpartyId: pick(setup.suppliers).id, currency: buyCur, items, paidAmount: 0, accountId: null, note: "kredit" }));
             if (p2) stats.purchases++;
           }
         }
@@ -188,7 +189,7 @@ async function simulate(b: Business, idx: number, testerId: string): Promise<Res
       for (const [i, g] of goodsDef.entries()) {
         if (!isMade(g) || rnd() > 0.85) continue;
         const qty = qtyFor(g.unit, g.make[0], g.make[1]);
-        const r = await attempt(tx, (sp) => createProduction(sp, ctx, {
+        const r = await attempt(tx, (sp) => createProduction(sp, ctx, { branchId: mainBranch,
           date: d, productId: setup.goods[i]!.id, quantity: qty,
           inputs: g.recipe.map(([ri, q]) => ({ productId: setup.raw[ri]!.id, quantity: round(q * qty, 3) })),
           extraCost: rnd() < 0.2 ? round(b.rent * 0.002, 2) : 0, note: null,
@@ -217,7 +218,7 @@ async function simulate(b: Business, idx: number, testerId: string): Promise<Res
           const customer = credit || rnd() < 0.5 ? pick(setup.customers) : null;
           const share = credit ? pick([0, 0.5, 0.3]) : 1;
           const acc = payAccount(sellCur, rnd() < 0.6 ? "cash" : "bank")!;
-          const s = await attempt(tx, (sp) => createSale(sp, ctx, { date: d, counterpartyId: customer?.id ?? null, currency: sellCur, items: lines, paidAmount: round(total * share, 2), accountId: acc.id, note: null }));
+          const s = await attempt(tx, (sp) => createSale(sp, ctx, { branchId: mainBranch, date: d, counterpartyId: customer?.id ?? null, currency: sellCur, items: lines, paidAmount: round(total * share, 2), accountId: acc.id, note: null }));
           if (s) stats.sales++;
           else stats.salesRejected++;
         }
@@ -324,13 +325,13 @@ async function simulate(b: Business, idx: number, testerId: string): Promise<Res
       const [p] = await tx.select().from(schema.products).where(eq(schema.products.id, setup.goods[0]!.id));
       const before = await tx.execute<{ n: string }>(sql`select count(*) n from sales where company_id = ${company.id}`);
       let e3: unknown = null;
-      await tx.transaction((sp) => createSale(sp, ctx, { date: today, counterpartyId: null, currency: sellCur, items: [{ productId: p!.id, quantity: Number(p!.quantity) + 5, price: 1 }], paidAmount: round(Number(p!.quantity) + 5, 2), accountId: setup.cash.id, note: null })).catch((e) => (e3 = e));
+      await tx.transaction((sp) => createSale(sp, ctx, { branchId: mainBranch, date: today, counterpartyId: null, currency: sellCur, items: [{ productId: p!.id, quantity: Number(p!.quantity) + 5, price: 1 }], paidAmount: round(Number(p!.quantity) + 5, 2), accountId: setup.cash.id, note: null })).catch((e) => (e3 = e));
       const after = await tx.execute<{ n: string }>(sql`select count(*) n from sales where company_id = ${company.id}`);
       const [p2] = await tx.select().from(schema.products).where(eq(schema.products.id, p!.id));
       check("Ombordagidan ko'p sotish rad etiladi va hech narsa yozilmaydi", isAppError(e3, "inventory.insufficientStock") && before.rows[0]!.n === after.rows[0]!.n && p2!.quantity === p!.quantity, String(e3));
 
       let e4: unknown = null;
-      await tx.transaction((sp) => createSale(sp, ctx, { date: today, counterpartyId: null, currency: sellCur, items: [{ productId: p!.id, quantity: 0.001, price: 100 }], paidAmount: 0, accountId: null, note: null })).catch((e) => (e4 = e));
+      await tx.transaction((sp) => createSale(sp, ctx, { branchId: mainBranch, date: today, counterpartyId: null, currency: sellCur, items: [{ productId: p!.id, quantity: 0.001, price: 100 }], paidAmount: 0, accountId: null, note: null })).catch((e) => (e4 = e));
       check("Mijozsiz nasiya savdo rad etiladi", isAppError(e4, "errors.validation"), String(e4));
     }
     const [derived] = await tx.select().from(schema.transactions).where(and(eq(schema.transactions.companyId, company.id), sql`${schema.transactions.source} <> 'manual'`)).limit(1);

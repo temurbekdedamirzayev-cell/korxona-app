@@ -17,9 +17,10 @@ export async function DocDetail({ ctx, id, kind }: { ctx: CompanyContext; id: st
   const data = await withTenant(ctx.companyId, async (tx) => {
     const D = kind === "sale" ? schema.sales : schema.purchases;
     const [doc] = await tx
-      .select({ d: D, cp: schema.counterparties })
+      .select({ d: D, cp: schema.counterparties, branch: schema.branches.name })
       .from(D)
       .leftJoin(schema.counterparties, eq(schema.counterparties.id, D.counterpartyId))
+      .leftJoin(schema.branches, eq(schema.branches.id, D.branchId))
       .where(and(eq(D.id, id), eq(D.companyId, ctx.companyId)));
     if (!doc) return null;
     const items =
@@ -34,7 +35,7 @@ export async function DocDetail({ ctx, id, kind }: { ctx: CompanyContext; id: st
     return { doc, items, payments };
   });
   if (!data) notFound();
-  const { d, cp } = data.doc;
+  const { d, cp, branch } = data.doc;
   const paid = data.payments.reduce((s, p) => s + num(p.t.amountBase), 0);
   const debt = num(d.totalBase) - paid;
   const m = (v: number | string, c = d.currency) => formatMoney(v, c, locale);
@@ -60,10 +61,17 @@ export async function DocDetail({ ctx, id, kind }: { ctx: CompanyContext; id: st
               {ctx.company.address && <div className="text-muted-foreground">{ctx.company.address}</div>}
             </div>
           </div>
-          <div className="rounded-lg bg-muted/50 p-4 text-sm">
-            <div className="text-muted-foreground">{kind === "sale" ? t.inventory.customer : t.inventory.supplier}</div>
-            <div className="font-medium">{cp?.name ?? "—"}</div>
-            {cp?.phone && <div className="text-muted-foreground">{cp.phone}</div>}
+          <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 p-4 text-sm">
+            <div>
+              <div className="text-muted-foreground">{kind === "sale" ? t.inventory.customer : t.inventory.supplier}</div>
+              <div className="font-medium">{cp?.name ?? "—"}</div>
+              {cp?.phone && <div className="text-muted-foreground">{cp.phone}</div>}
+              {cp?.tin && <div className="text-muted-foreground">{t.common.tin}: {cp.tin}</div>}
+            </div>
+            <div className="text-right">
+              <div className="text-muted-foreground">{t.inventory.branch}</div>
+              <div className="font-medium">{branch ?? "—"}</div>
+            </div>
           </div>
           <Table>
             <THead><TR><TH>#</TH><TH>{t.inventory.product}</TH><TH className="text-right">{t.common.quantity}</TH><TH className="text-right">{t.common.price}</TH><TH className="text-right">{t.common.total}</TH></TR></THead>

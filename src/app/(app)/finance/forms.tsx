@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Plus, ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from "lucide-react";
+import { Plus, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormDialog, Fld } from "@/components/ui/form";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
@@ -8,16 +8,16 @@ import { useT } from "@/lib/i18n/client";
 import { CURRENCIES } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import {
-  createAccountAction, createCategoryAction, createCounterpartyAction, createTransactionAction, setRateAction, settleCounterpartyAction,
+  createAccountAction, createCategoryAction, createCounterpartyAction, createTransactionAction, setRateAction, settleCounterpartyAction, updateCounterpartyAction,
 } from "./actions";
 
 export type Opt = { id: string; name: string };
-export type AccountOpt = Opt & { currency: string; type: string };
+export type AccountOpt = Opt & { currency: string; type: string; branchId?: string | null };
 export type CategoryOpt = Opt & { type: string };
 
 export function TransactionDialog({
-  accounts, categories, counterparties, today, canTransfer = true, defaultType = "expense",
-}: { accounts: AccountOpt[]; categories: CategoryOpt[]; counterparties: Opt[]; today: string; canTransfer?: boolean; defaultType?: "income" | "expense" | "transfer" }) {
+  accounts, categories, counterparties, today, canTransfer = true, defaultType = "expense", branches = [],
+}: { accounts: AccountOpt[]; categories: CategoryOpt[]; counterparties: Opt[]; today: string; canTransfer?: boolean; defaultType?: "income" | "expense" | "transfer"; branches?: Opt[] }) {
   const { t } = useT();
   const [type, setType] = useState<"income" | "expense" | "transfer">(defaultType);
   const [from, setFrom] = useState(accounts[0]?.id ?? "");
@@ -79,12 +79,20 @@ export function TransactionDialog({
           </Fld>
         </div>
       )}
+      {type !== "transfer" && branches.length > 1 && (
+        <Fld name="branchId" label={`${t.inventory.branch} (${t.common.optional})`}>
+          <NativeSelect name="branchId" key={from} defaultValue={fromAcc?.branchId ?? ""}>
+            <option value="">{t.reports.companyWide}</option>
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </NativeSelect>
+        </Fld>
+      )}
       <Fld name="description" label={t.common.description}><Textarea name="description" rows={2} maxLength={500} /></Fld>
     </FormDialog>
   );
 }
 
-export function AccountDialog({ baseCurrency }: { baseCurrency: string }) {
+export function AccountDialog({ baseCurrency, branches = [] }: { baseCurrency: string; branches?: Opt[] }) {
   const { t } = useT();
   return (
     <FormDialog trigger={<Button><Plus />{t.finance.newAccount}</Button>} title={t.finance.newAccount} action={createAccountAction}>
@@ -100,6 +108,11 @@ export function AccountDialog({ baseCurrency }: { baseCurrency: string }) {
         </Fld>
       </div>
       <Fld name="openingBalance" label={t.finance.openingBalance}><Input name="openingBalance" inputMode="decimal" defaultValue="0" /></Fld>
+      {branches.length > 1 && (
+        <Fld name="branchId" label={`${t.inventory.branch} (${t.common.optional})`}>
+          <NativeSelect name="branchId" defaultValue=""><option value="">{t.reports.companyWide}</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</NativeSelect>
+        </Fld>
+      )}
     </FormDialog>
   );
 }
@@ -147,7 +160,31 @@ export function CounterpartyDialog() {
         <Fld name="phone" label={t.common.phone}><Input name="phone" type="tel" /></Fld>
         <Fld name="tin" label={t.common.tin}><Input name="tin" inputMode="numeric" /></Fld>
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Fld name="creditLimit" label={t.finance.creditLimit} hint={t.finance.creditLimitHint}><Input name="creditLimit" inputMode="decimal" /></Fld>
+        <Fld name="paymentTermDays" label={t.finance.paymentTermDays}><Input name="paymentTermDays" inputMode="numeric" /></Fld>
+      </div>
       <Fld name="note" label={t.common.note}><Textarea name="note" rows={2} /></Fld>
+    </FormDialog>
+  );
+}
+
+export type CounterpartyRow = Opt & { phone: string | null; tin: string | null; creditLimit: string | null; paymentTermDays: number | null };
+
+export function CounterpartyEditDialog({ cp }: { cp: CounterpartyRow }) {
+  const { t } = useT();
+  return (
+    <FormDialog trigger={<Button variant="ghost" size="icon" className="size-8" aria-label={t.common.edit}><Pencil /></Button>} title={cp.name} action={updateCounterpartyAction}>
+      <input type="hidden" name="id" value={cp.id} />
+      <Fld name="name" label={t.common.name}><Input name="name" defaultValue={cp.name} required /></Fld>
+      <div className="grid grid-cols-2 gap-3">
+        <Fld name="phone" label={t.common.phone}><Input name="phone" type="tel" defaultValue={cp.phone ?? ""} /></Fld>
+        <Fld name="tin" label={t.common.tin}><Input name="tin" inputMode="numeric" defaultValue={cp.tin ?? ""} /></Fld>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Fld name="creditLimit" label={t.finance.creditLimit} hint={t.finance.creditLimitHint}><Input name="creditLimit" inputMode="decimal" defaultValue={cp.creditLimit == null ? "" : Number(cp.creditLimit)} /></Fld>
+        <Fld name="paymentTermDays" label={t.finance.paymentTermDays}><Input name="paymentTermDays" inputMode="numeric" defaultValue={cp.paymentTermDays ?? ""} /></Fld>
+      </div>
     </FormDialog>
   );
 }

@@ -79,6 +79,7 @@ export async function createPayrollRun(
       companyId: ctx.companyId,
       payrollRunId: run!.id,
       employeeId: e.id,
+      branchId: e.branchId,
       salaryType: e.salaryType,
       salaryAmount: e.salaryAmount,
       daysWorked: String(input.workingDays),

@@ -68,7 +68,8 @@ is visible in *Settings → Members*. Super admin is a separate platform flag on
 | Identity | `users`, `sessions` (sha-256 of token), `memberships` |
 | SaaS | `companies`, `plans` (prices + limits JSON), `subscriptions`, `billing_payments` |
 | Finance | `accounts` (cash/bank/card, any currency), `categories` (income/expense, keywords, system keys), `counterparties`, `transactions` (amount, currency, rate, amount_base, transfer leg, source, ref to documents), `exchange_rates` |
-| Inventory | `products` (goods/raw material, cached `quantity` + moving-average `avg_cost`, min stock), `stock_movements` (every in/out with unit cost), `sales`/`sale_items`, `purchases`/`purchase_items`, `productions`/`production_inputs` |
+| Branches | `branches` (production / trade / warehouse), `branch_stock` (quantity per branch × product), `stock_transfers` / `stock_transfer_items` |
+| Inventory | `products` (goods/raw material, cached company `quantity` + moving-average `avg_cost`, min stock), `stock_movements` (every in/out with unit cost, branch and branch balance), `sales`/`sale_items`, `purchases`/`purchase_items`, `productions`/`production_inputs` |
 | HR | `employees` (monthly/daily salary), `salary_advances`, `payroll_runs`, `payroll_items` |
 | Platform | `audit_logs`, `notifications`, `telegram_bots` (token AES-256-GCM encrypted), `telegram_links`, `ai_requests`, `counters` (document numbering) |
 
@@ -82,6 +83,17 @@ never depend on today's rate.
   row lock (`SELECT … FOR UPDATE`).
 * **Inventory:** moving weighted average cost; stock-out locks the product row and refuses negative
   stock; low stock raises a notification (and Telegram alert).
+* **Branches:** every company starts with one main warehouse. Stock is kept per branch
+  (`branch_stock`); the average cost stays company-wide. A sale, purchase or production names its
+  branch; production runs only in production / warehouse branches and consumes and receives in the
+  same branch. A transfer writes `transfer_out` + `transfer_in` at the current average cost, so the
+  company quantity and value do not change. Locks: product row, then branch rows in id order (no
+  deadlock between opposite transfers). Accounts, transactions, employees and payroll items carry an
+  optional branch, which drives the per-branch P&L. A branch can be archived only when it is empty.
+* **Wholesale credit:** a counterparty may have a credit limit and payment term. A sale's unpaid part
+  is rejected when debt + unpaid would exceed the limit; the counterparty row is locked, so two
+  concurrent sales cannot both pass. Receivables aging applies payments made at the sale to that
+  sale, and other settlements FIFO to the oldest invoices; overdue = past the payment term.
 * **Sales / purchases** create stock movements and, when paid, a linked transaction; unpaid parts
   become receivables / payables per counterparty; settlements reduce them.
 * **Production** consumes raw materials at average cost and receives finished goods at the summed cost.
@@ -120,7 +132,8 @@ a signed webhook or the super admin console and is idempotent (`markPaymentPaid`
 1. **Continuous:** run PostgreSQL with WAL archiving (managed Postgres PITR, or `pgBackRest` /
    `wal-g` to object storage) — recovery point objective ≈ minutes.
 2. **Daily logical dump:** `scripts/backup.sh` (`pg_dump -Fc`, verified with `pg_restore --list`,
-   14-day retention); copy the file off-site (S3 / R2) with server-side encryption.
+   14-day retention); the dump runs with `app.bypass_rls=on` and `--enable-row-security`,
+   because FORCE RLS would otherwise hide or refuse tenant rows; copy the file off-site (S3 / R2) with server-side encryption.
 3. **Restore drill:** monthly, restore the latest dump into a staging database and run
    `npm test` against it.
 4. **Single-tenant restore:** restore the dump into a scratch database and copy that company's rows

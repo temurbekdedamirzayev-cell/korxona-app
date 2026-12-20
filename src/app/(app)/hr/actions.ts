@@ -2,7 +2,8 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db";
-import { tenantAction, zBool, zDate, zId, zNonNeg, zOptText, zPos, zText } from "@/lib/action";
+import { tenantAction, zBool, zDate, zId, zNonNeg, zOptId, zOptText, zPos, zText } from "@/lib/action";
+import { assertBranch } from "@/lib/services/branches";
 import { assertLimit } from "@/lib/services/billing";
 import { audit } from "@/lib/services/audit";
 import { approvePayrollRun, createAdvance, createPayrollRun, payPayrollRun, updatePayrollItem } from "@/lib/services/payroll";
@@ -16,10 +17,12 @@ const employeeSchema = z.object({
   salaryType: z.enum(["monthly", "daily"]),
   salaryAmount: zNonNeg,
   hiredAt: z.string().optional().transform((v) => (v ? v : null)),
+  branchId: zOptId,
 });
 
 export const createEmployeeAction = tenantAction({ permission: "hr.manage", schema: employeeSchema }, async (input, ctx, tx) => {
   await assertLimit(tx, ctx, "maxEmployees");
+  await assertBranch(tx, ctx.companyId, input.branchId);
   const [row] = await tx.insert(schema.employees).values({ companyId: ctx.companyId, ...input, salaryAmount: toDb(input.salaryAmount) }).returning();
   await audit(tx, ctx, "create", "employee", row!.id, input);
 });
@@ -27,6 +30,7 @@ export const createEmployeeAction = tenantAction({ permission: "hr.manage", sche
 export const updateEmployeeAction = tenantAction(
   { permission: "hr.manage", schema: employeeSchema.extend({ id: zId, isActive: zBool }) },
   async ({ id, ...input }, ctx, tx) => {
+    await assertBranch(tx, ctx.companyId, input.branchId);
     await tx
       .update(schema.employees)
       .set({ ...input, salaryAmount: toDb(input.salaryAmount) })

@@ -67,7 +67,7 @@ export default async function TransactionsPage(props: PageProps<"/finance/transa
   return (
     <>
       <PageHeader title={t.nav.transactions}>
-        <TransactionDialog accounts={data.opts.accounts} categories={data.opts.categories} counterparties={data.opts.counterparties} today={today} canTransfer={ctx.permissions.has("finance.manage")} />
+        <TransactionDialog accounts={data.opts.accounts} categories={data.opts.categories} counterparties={data.opts.counterparties} branches={data.opts.branches} today={today} canTransfer={ctx.permissions.has("finance.manage")} />
       </PageHeader>
 
       <Card className="mb-4 p-4">
