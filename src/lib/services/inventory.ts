@@ -7,6 +7,7 @@ import { getRate } from "./rates";
 import { createTransaction, type SvcCtx } from "./accounting";
 import { nextNumber } from "./counters";
 import { getBranch, type BranchKind } from "./branches";
+import { getRecipes, normInputs } from "./recipes";
 
 type Reason = (typeof schema.movementReasonEnum.enumValues)[number];
 
@@ -135,7 +136,7 @@ export async function stockOut(tx: Tx, ctx: SvcCtx, m: MoveBase, events?: LowSto
 }
 
 /** Branch must exist in this company, be active and (optionally) be of an allowed kind. */
-async function activeBranch(tx: Tx, ctx: SvcCtx, branchId: string, allowed?: BranchKind[]) {
+export async function activeBranch(tx: Tx, ctx: SvcCtx, branchId: string, allowed?: BranchKind[]) {
   const b = await getBranch(tx, ctx.companyId, branchId);
   if (!b || b.isArchived) throw new AppError("branches.unavailable");
   if (allowed && !allowed.includes(b.kind)) throw new AppError("branches.wrongKind", b.name);
@@ -332,6 +333,12 @@ export type ProductionInput = {
 /** Production consumes raw materials of a branch and puts the output into the same branch. Shops cannot produce. */
 export async function createProduction(tx: Tx, ctx: SvcCtx, input: ProductionInput) {
   const branch = await activeBranch(tx, ctx, input.branchId, ["production", "warehouse"]);
+  if (!input.inputs.length) {
+    // no materials given: consume exactly what the recipe allows for this quantity
+    const recipe = (await getRecipes(tx, ctx.companyId, [input.productId])).get(input.productId);
+    if (!recipe?.length) throw new AppError("production.noRecipe");
+    input = { ...input, inputs: normInputs(recipe, input.quantity) };
+  }
   if (input.inputs.some((i) => i.productId === input.productId)) throw new AppError("errors.validation");
   const [prod] = await tx
     .insert(schema.productions)

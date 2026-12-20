@@ -39,6 +39,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
             {p.incomeByCat.map((c) => <Row m={m} key={c.category_id ?? "x"} label={c.name ?? t.reports.uncategorized} value={c.total} indent />)}
             <Row m={m} label={t.dashboard.revenue} value={p.revenue} strong />
             <Row m={m} label={t.reports.cogs} value={-p.cogs} indent />
+            {p.productionLoss !== 0 && <Row m={m} label={t.reports.productionLoss} value={-p.productionLoss} indent />}
             <Row m={m} label={t.dashboard.grossProfit} value={p.grossProfit} strong />
             {p.expenseByCat.map((c) => <Row m={m} key={c.category_id ?? "x"} label={c.name ?? t.reports.uncategorized} value={-c.total} indent />)}
             <Row m={m} label={t.reports.payrollExpenses} value={-p.payroll} indent />
@@ -57,14 +58,16 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
 
   if (tab === "branches") {
     const rows = await withTenant(ctx.companyId, (tx) => branchProfit(tx, ctx.companyId, range));
-    const sum = (k: "salesRevenue" | "cogs" | "otherIncome" | "opex" | "payroll" | "netProfit") => rows.reduce((a, r) => a + r[k], 0);
+    const sum = (k: "salesRevenue" | "cogs" | "productionLoss" | "otherIncome" | "opex" | "payroll" | "netProfit") => rows.reduce((a, r) => a + r[k], 0);
     const kinds = t.branches.kinds as Record<string, string>;
+    const showLoss = rows.some((r) => r.productionLoss !== 0);
     body = (
       <Card className="overflow-hidden">
         <Table>
           <THead>
             <TR>
               <TH>{t.inventory.branch}</TH><TH className="text-right">{t.reports.salesRevenue}</TH><TH className="text-right">{t.reports.cogs}</TH>
+              {showLoss && <TH className="text-right">{t.reports.productionLoss}</TH>}
               <TH className="text-right">{t.reports.otherIncome}</TH><TH className="text-right">{t.reports.operatingExpenses}</TH>
               <TH className="text-right">{t.reports.payrollExpenses}</TH><TH className="text-right">{t.dashboard.netProfit}</TH>
             </TR>
@@ -78,6 +81,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
                 </TD>
                 <TD className="text-right tabular">{m(r.salesRevenue)}</TD>
                 <TD className="text-right tabular text-muted-foreground">−{m(r.cogs)}</TD>
+                {showLoss && <TD className="text-right tabular text-muted-foreground">{m(-r.productionLoss)}</TD>}
                 <TD className="text-right tabular">{m(r.otherIncome)}</TD>
                 <TD className="text-right tabular text-muted-foreground">−{m(r.opex)}</TD>
                 <TD className="text-right tabular text-muted-foreground">−{m(r.payroll)}</TD>
@@ -89,6 +93,7 @@ export default async function ReportsPage(props: PageProps<"/reports">) {
             <TR>
               <TD>{t.common.total}</TD>
               <TD className="text-right tabular">{m(sum("salesRevenue"))}</TD><TD className="text-right tabular">−{m(sum("cogs"))}</TD>
+              {showLoss && <TD className="text-right tabular">{m(-sum("productionLoss"))}</TD>}
               <TD className="text-right tabular">{m(sum("otherIncome"))}</TD><TD className="text-right tabular">−{m(sum("opex"))}</TD>
               <TD className="text-right tabular">−{m(sum("payroll"))}</TD>
               <TD className={cn("text-right tabular", sum("netProfit") >= 0 ? "text-success" : "text-destructive")}>{m(sum("netProfit"))}</TD>

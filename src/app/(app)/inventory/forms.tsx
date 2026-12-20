@@ -8,7 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import { CURRENCIES, formatMoney } from "@/lib/money";
 import type { AccountOpt, Opt } from "../finance/forms";
 import { adjustStockAction, createProductAction, createProductionAction, createPurchaseAction, createSaleAction, createTransferAction, updateProductAction } from "./actions";
-import type { BranchOpt, BranchStock } from "./options";
+import type { BranchOpt, BranchStock, Recipes } from "./options";
 
 export type ProductOpt = { id: string; name: string; unit: string; kind: string; salePrice: string; quantity: string; avgCost: string };
 export type CustomerOpt = Opt & { type: string; creditLimit?: number | null; receivable?: number };
@@ -97,9 +97,9 @@ export function AdjustStockDialog({ product, today, branches, stock }: { product
   );
 }
 
-type Row = { key: number; productId: string; quantity: string; price: string };
+export type Row = { key: number; productId: string; quantity: string; price: string };
 
-function LineEditor({ products, rows, setRows, withPrice, priceField, currency, qtyOf }: {
+export function LineEditor({ products, rows, setRows, withPrice, priceField, currency, qtyOf }: {
   products: ProductOpt[]; rows: Row[]; setRows: (r: Row[]) => void; withPrice: boolean; priceField: "salePrice" | "avgCost"; currency: string;
   /** quantity shown next to each product (the selected branch); defaults to the company total */
   qtyOf?: (p: ProductOpt) => number;
@@ -206,27 +206,49 @@ function creditHint(t: ReturnType<typeof useT>["t"], cp: CustomerOpt, base: stri
 
 const PRODUCTION_KINDS: BranchOpt["kind"][] = ["production", "warehouse"];
 
-export function ProductionDialog({ products, today, branches, stock }: { products: ProductOpt[]; today: string; branches: BranchOpt[]; stock: BranchStock }) {
-  const { t } = useT();
-  const [rows, setRows] = useState<Row[]>([{ key: 1, productId: "", quantity: "", price: "" }]);
-  const [branchId, setBranchId] = useState(firstOf(branches, PRODUCTION_KINDS));
+export function ProductionDialog({ products, today, branches, stock, recipes }: { products: ProductOpt[]; today: string; branches: BranchOpt[]; stock: BranchStock; recipes: Recipes }) {
+  const { t, locale } = useT();
+  const empty = (): Row[] => [{ key: Date.now(), productId: "", quantity: "", price: "" }];
+  const [rows, setRows] = useState<Row[]>(empty);
+  const [productId, setProductId] = useState("");
+  const [qty, setQty] = useState("");
+  // a workshop first; a warehouse only when the company has no workshop
+  const [branchId, setBranchId] = useState(firstOf(branches, ["production"]) || firstOf(branches, PRODUCTION_KINDS));
   const here = stock[branchId] ?? {};
+  const recipe = recipes[productId] ?? [];
+  // fills the materials with exactly what the recipe allows for this quantity
+  const fromRecipe = (pid: string, q: string) => {
+    const r = recipes[pid] ?? [];
+    const n = Number(q.replace(",", "."));
+    if (!r.length) return;
+    setRows(r.map((l, i) => ({ key: Date.now() + i, productId: l.materialId, quantity: n > 0 ? String(Math.round(l.quantity * n * 1000) / 1000) : "", price: "" })));
+  };
   const items = rows.filter((r) => r.productId && Number(r.quantity) > 0).map((r) => ({ productId: r.productId, quantity: Number(r.quantity) }));
   const outputs = products.filter((p) => p.kind === "product");
-  const inputs = products.filter((p) => (here[p.id] ?? 0) > 0);
+  const inRecipe = new Set(recipe.map((r) => r.materialId));
+  const inputs = products.filter((p) => (here[p.id] ?? 0) > 0 || inRecipe.has(p.id));
+  const name = (id: string) => products.find((p) => p.id === id);
   return (
-    <FormDialog trigger={<Button><Plus />{t.inventory.newProduction}</Button>} title={t.inventory.newProduction} action={createProductionAction} className="max-w-2xl" onSuccess={() => setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }])}>
+    <FormDialog trigger={<Button><Plus />{t.inventory.newProduction}</Button>} title={t.inventory.newProduction} action={createProductionAction} className="max-w-2xl" onSuccess={() => { setRows(empty()); setProductId(""); setQty(""); }}>
       <input type="hidden" name="items" value={JSON.stringify(items)} />
       <div className="grid grid-cols-3 gap-3">
         <Fld name="productId" label={t.inventory.output} className="col-span-3 sm:col-span-1">
-          <NativeSelect name="productId" required defaultValue=""><option value="" disabled>—</option>{outputs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</NativeSelect>
+          <NativeSelect name="productId" required value={productId} onChange={(e) => { setProductId(e.target.value); if (recipes[e.target.value]?.length) fromRecipe(e.target.value, qty); else setRows(empty()); }}>
+            <option value="" disabled>—</option>{outputs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </NativeSelect>
         </Fld>
-        <Fld name="quantity" label={t.common.quantity}><Input name="quantity" inputMode="decimal" required /></Fld>
+        <Fld name="quantity" label={t.common.quantity}><Input name="quantity" inputMode="decimal" required value={qty} onChange={(e) => { setQty(e.target.value); if (recipe.length) fromRecipe(productId, e.target.value); }} /></Fld>
         <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
       </div>
-      <BranchField name="branchId" label={t.inventory.branch} branches={branches} allowed={PRODUCTION_KINDS} value={branchId} onChange={(v) => { setBranchId(v); setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }]); }} />
+      {recipe.length > 0 && (
+        <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+          {t.production.recipe}: {recipe.map((r) => `${name(r.materialId)?.name ?? "?"} ${r.quantity.toLocaleString(locale)} ${name(r.materialId)?.unit ?? ""}`).join(" · ")}
+        </p>
+      )}
+      <BranchField name="branchId" label={t.inventory.branch} branches={branches} allowed={PRODUCTION_KINDS} value={branchId} onChange={(v) => { setBranchId(v); if (recipe.length) fromRecipe(productId, qty); else setRows(empty()); }} />
       <Fld name="items" label={t.inventory.inputs}>
         <LineEditor products={inputs} rows={rows} setRows={setRows} withPrice={false} priceField="avgCost" currency="UZS" qtyOf={(p) => here[p.id] ?? 0} />
+        {recipe.length > 0 && <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => fromRecipe(productId, qty)}>{t.production.useRecipe}</Button>}
       </Fld>
       <div className="grid grid-cols-2 gap-3">
         <Fld name="extraCost" label={`${t.inventory.cost} (+)`}><Input name="extraCost" inputMode="decimal" defaultValue="0" /></Fld>
@@ -236,24 +258,31 @@ export function ProductionDialog({ products, today, branches, stock }: { product
   );
 }
 
-export function TransferDialog({ products, today, branches, stock }: { products: ProductOpt[]; today: string; branches: BranchOpt[]; stock: BranchStock }) {
+export function TransferDialog({ products, today, branches, stock, label, fromKinds, toKinds, rawOnly }: {
+  products: ProductOpt[]; today: string; branches: BranchOpt[]; stock: BranchStock;
+  /** "Issue raw materials": warehouse → workshop, raw materials only */
+  label?: string; fromKinds?: BranchOpt["kind"][]; toKinds?: BranchOpt["kind"][]; rawOnly?: boolean;
+}) {
   const { t } = useT();
+  const title = label ?? t.branches.newTransfer;
   const [rows, setRows] = useState<Row[]>([{ key: 1, productId: "", quantity: "", price: "" }]);
-  const [from, setFrom] = useState(firstOf(branches));
-  const [to, setTo] = useState(branches.find((b) => b.id !== firstOf(branches))?.id ?? "");
+  const pick = (kinds: BranchOpt["kind"][] | undefined, not?: string) => branches.find((b) => b.id !== not && (!kinds || kinds.includes(b.kind)))?.id ?? "";
+  const [from, setFrom] = useState(pick(fromKinds));
+  const [to, setTo] = useState(pick(toKinds, pick(fromKinds)));
   const here = stock[from] ?? {};
   const items = rows.filter((r) => r.productId && Number(r.quantity) > 0).map((r) => ({ productId: r.productId, quantity: Number(r.quantity) }));
   const reset = () => setRows([{ key: Date.now(), productId: "", quantity: "", price: "" }]);
+  const list = products.filter((p) => (here[p.id] ?? 0) > 0 && (!rawOnly || p.kind === "raw_material"));
   return (
-    <FormDialog trigger={<Button disabled={branches.length < 2}><Plus />{t.branches.newTransfer}</Button>} title={t.branches.newTransfer} action={createTransferAction} className="max-w-2xl" onSuccess={reset}>
+    <FormDialog trigger={<Button variant={label ? "outline" : "default"} disabled={branches.length < 2}><Plus />{title}</Button>} title={title} action={createTransferAction} className="max-w-2xl" onSuccess={reset}>
       <input type="hidden" name="items" value={JSON.stringify(items)} />
       <div className="grid grid-cols-3 gap-3">
-        <BranchField name="fromBranchId" label={t.branches.from} branches={branches} value={from} onChange={(v) => { setFrom(v); reset(); }} />
-        <BranchField name="toBranchId" label={t.branches.to} branches={branches.filter((b) => b.id !== from)} value={to} onChange={setTo} />
+        <BranchField name="fromBranchId" label={t.branches.from} branches={branches} allowed={fromKinds} value={from} onChange={(v) => { setFrom(v); reset(); }} />
+        <BranchField name="toBranchId" label={t.branches.to} branches={branches.filter((b) => b.id !== from)} allowed={toKinds} value={to} onChange={setTo} />
         <Fld name="date" label={t.common.date}><Input name="date" type="date" defaultValue={today} /></Fld>
       </div>
       <Fld name="items" label={t.common.items}>
-        <LineEditor products={products.filter((p) => (here[p.id] ?? 0) > 0)} rows={rows} setRows={setRows} withPrice={false} priceField="avgCost" currency="UZS" qtyOf={(p) => here[p.id] ?? 0} />
+        <LineEditor products={list} rows={rows} setRows={setRows} withPrice={false} priceField="avgCost" currency="UZS" qtyOf={(p) => here[p.id] ?? 0} />
       </Fld>
       <Fld name="note" label={t.common.note}><Input name="note" /></Fld>
     </FormDialog>

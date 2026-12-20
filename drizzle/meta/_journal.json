@@ -43,6 +43,13 @@
       "when": 1797749357765,
       "tag": "0005_payroll_branch",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797753390515,
+      "tag": "0006_production_checks",
+      "breakpoints": true
     }
   ]
 }

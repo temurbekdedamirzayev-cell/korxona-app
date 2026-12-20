@@ -9,7 +9,7 @@ import { PageHeader, EmptyState } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { inventoryOptions } from "../options";
-import { ProductionDialog } from "../forms";
+import { ProductionDialog, TransferDialog } from "../forms";
 
 export default async function ProductionPage() {
   const ctx = await requirePagePermission("inventory.manage");
@@ -34,7 +34,15 @@ export default async function ProductionPage() {
   const m = (v: string) => formatMoney(v, ctx.baseCurrency, locale);
   return (
     <>
-      <PageHeader title={t.nav.production}>{!ctx.readOnly && <ProductionDialog products={data.inv.products} branches={data.inv.branches} stock={data.inv.stock} today={todayISO(ctx.company.timezone)} />}</PageHeader>
+      <PageHeader title={t.nav.production}>
+        {!ctx.readOnly && data.inv.branches.length > 1 && (
+          <TransferDialog
+            products={data.inv.products} branches={data.inv.branches} stock={data.inv.stock} today={todayISO(ctx.company.timezone)}
+            label={t.production.issue} fromKinds={["warehouse", "trade"]} toKinds={["production"]} rawOnly
+          />
+        )}
+        {!ctx.readOnly && <ProductionDialog products={data.inv.products} branches={data.inv.branches} stock={data.inv.stock} recipes={data.inv.recipes} today={todayISO(ctx.company.timezone)} />}
+      </PageHeader>
       <Card className="overflow-hidden">
         {data.rows.length === 0 ? <EmptyState title={t.common.noData} icon={<Factory />} /> : (
           <Table>

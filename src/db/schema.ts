@@ -66,6 +66,7 @@ export const movementReasonEnum = pgEnum("movement_reason", [
   "adjustment",
   "transfer_in",
   "transfer_out",
+  "production_check",
 ]);
 export const branchKindEnum = pgEnum("branch_kind", ["production", "trade", "warehouse"]);
 export const salaryTypeEnum = pgEnum("salary_type", ["monthly", "daily"]);
@@ -494,6 +495,66 @@ export const productionInputs = pgTable("production_inputs", {
   totalCost: money("total_cost").notNull(),
 });
 
+/** Bill of materials: how much of each raw material one unit of a finished product needs. */
+export const productRecipes = pgTable(
+  "product_recipes",
+  {
+    companyId: companyId(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    materialId: uuid("material_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    quantity: numeric("quantity", { precision: 18, scale: 6 }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.productId, t.materialId] })],
+);
+
+/**
+ * End-of-day production check: the raw materials left in a production branch are
+ * counted and compared with the book balance (opening + issued − consumed by norm).
+ * The difference is written off (overuse) or taken in (saving) at average cost.
+ */
+export const productionChecks = pgTable(
+  "production_checks",
+  {
+    id: id(),
+    companyId: companyId(),
+    number: integer("number").notNull(),
+    date: date("date").notNull(),
+    branchId: uuid("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    varianceCost: money("variance_cost").notNull(),
+    note: text("note"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("production_checks_branch_date_uq").on(t.branchId, t.date), index("production_checks_company_date_idx").on(t.companyId, t.date)],
+);
+
+export const productionCheckItems = pgTable("production_check_items", {
+  id: id(),
+  companyId: companyId(),
+  checkId: uuid("check_id")
+    .notNull()
+    .references(() => productionChecks.id, { onDelete: "cascade" }),
+  productId: uuid("product_id")
+    .notNull()
+    .references(() => products.id),
+  opening: qty("opening").notNull(),
+  received: qty("received").notNull(),
+  consumed: qty("consumed").notNull(),
+  norm: qty("norm").notNull(),
+  otherOut: qty("other_out").notNull(),
+  book: qty("book").notNull(),
+  counted: qty("counted").notNull(),
+  difference: qty("difference").notNull(),
+  unitCost: numeric("unit_cost", { precision: 18, scale: 4 }).notNull(),
+  varianceCost: money("variance_cost").notNull(),
+});
+
 export const stockTransfers = pgTable(
   "stock_transfers",
   {
@@ -714,6 +775,9 @@ export const TENANT_TABLES = [
   "branch_stock",
   "stock_transfers",
   "stock_transfer_items",
+  "product_recipes",
+  "production_checks",
+  "production_check_items",
   "accounts",
   "categories",
   "counterparties",

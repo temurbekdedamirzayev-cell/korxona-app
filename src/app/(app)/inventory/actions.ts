@@ -116,7 +116,8 @@ export const createProductionAction = tenantAction(
       branchId: zId,
       productId: zId,
       quantity: zPos,
-      items: z.array(z.object({ productId: zId, quantity: zPos })).min(1),
+      // empty = consume by the product's recipe
+      items: z.array(z.object({ productId: zId, quantity: zPos })).default([]),
       extraCost: zNonNeg.default(0),
       note: zOptText(500),
     }),

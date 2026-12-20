@@ -49,6 +49,7 @@ create database korxona owner korxona;
 | `npm test` | Unit tests; RLS integration tests run when `DATABASE_URL` is set |
 | `npm run sim` | 50 different businesses × 60 days of operations through the service layer, audited with accounting / inventory / payroll invariants → `docs/BUSINESS_TEST_REPORT.md` |
 | `npm run sim:branches` | 12 manufacturers with production, warehouse and shop branches selling to wholesale buyers on credit (limits, terms, USD buyers) × 75 days, plus concurrency and negative tests → `docs/BRANCH_TEST_REPORT.md` |
+| `npm run sim:production` | 12 manufacturers × 45 days of receipt → warehouse → workshop → production by recipe → end-of-day count, with real overuse, savings and incidents; checks that every difference is found exactly → `docs/PRODUCTION_CHECK_REPORT.md` |
 | `npm run typecheck` / `lint` | |
 | `scripts/backup.sh` | Compressed `pg_dump` with retention |
 

@@ -69,6 +69,7 @@ is visible in *Settings → Members*. Super admin is a separate platform flag on
 | SaaS | `companies`, `plans` (prices + limits JSON), `subscriptions`, `billing_payments` |
 | Finance | `accounts` (cash/bank/card, any currency), `categories` (income/expense, keywords, system keys), `counterparties`, `transactions` (amount, currency, rate, amount_base, transfer leg, source, ref to documents), `exchange_rates` |
 | Branches | `branches` (production / trade / warehouse), `branch_stock` (quantity per branch × product), `stock_transfers` / `stock_transfer_items` |
+| Production control | `product_recipes` (materials per 1 unit of a finished product), `production_checks` / `production_check_items` (end-of-day count of a workshop) |
 | Inventory | `products` (goods/raw material, cached company `quantity` + moving-average `avg_cost`, min stock), `stock_movements` (every in/out with unit cost, branch and branch balance), `sales`/`sale_items`, `purchases`/`purchase_items`, `productions`/`production_inputs` |
 | HR | `employees` (monthly/daily salary), `salary_advances`, `payroll_runs`, `payroll_items` |
 | Platform | `audit_logs`, `notifications`, `telegram_bots` (token AES-256-GCM encrypted), `telegram_links`, `ai_requests`, `counters` (document numbering) |
@@ -90,6 +91,15 @@ never depend on today's rate.
   company quantity and value do not change. Locks: product row, then branch rows in id order (no
   deadlock between opposite transfers). Accounts, transactions, employees and payroll items carry an
   optional branch, which drives the per-branch P&L. A branch can be archived only when it is empty.
+* **Recipes and the daily production check:** a finished product can have a recipe (raw materials
+  per 1 unit). Production with no materials entered consumes exactly the recipe × quantity; entered
+  materials are used as given. Raw materials are issued from the warehouse to the workshop with a
+  transfer. At the end of the day the workshop's leftovers are counted: for every material the check
+  stores opening + issued − consumed − other outs = book, the recipe norm for the day's output, the
+  counted quantity and the difference. A shortage is written off and a surplus taken in at average
+  cost (`production_check` movements), and the net amount appears in P&L as production losses (company
+  and per branch). One check per workshop and day; a day can only be closed when the workshop has no
+  later-dated movements, and a day left open rolls its difference into the next check.
 * **Wholesale credit:** a counterparty may have a credit limit and payment term. A sale's unpaid part
   is rejected when debt + unpaid would exceed the limit; the counterparty row is locked, so two
   concurrent sales cannot both pass. Receivables aging applies payments made at the sale to that

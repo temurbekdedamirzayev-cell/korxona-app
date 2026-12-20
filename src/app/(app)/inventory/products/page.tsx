@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TBody, TD, TFoot, TH, THead, TR } from "@/components/ui/table";
 import { str } from "@/components/pagination";
 import { AdjustStockDialog, ProductDialog } from "../forms";
+import { RecipeDialog } from "../production/forms";
 import { inventoryOptions } from "../options";
 
 export default async function ProductsPage(props: PageProps<"/inventory/products">) {
@@ -40,6 +41,9 @@ export default async function ProductsPage(props: PageProps<"/inventory/products
   const manage = ctx.permissions.has("inventory.manage") && !ctx.readOnly;
   const today = todayISO(ctx.company.timezone);
   const m = (v: number | string) => formatMoney(v, ctx.baseCurrency, locale);
+  const pname = new Map(inv.products.map((p) => [p.id, p]));
+  const recipeText = (id: string) =>
+    (inv.recipes[id] ?? []).map((r) => `${pname.get(r.materialId)?.name ?? "?"} ${formatNumber(r.quantity, locale, 6)} ${pname.get(r.materialId)?.unit ?? ""}`).join(", ");
   const totalValue = rows.reduce((s, r) => s + num(r.quantity) * num(r.avgCost), 0);
 
   return (
@@ -84,6 +88,7 @@ export default async function ProductsPage(props: PageProps<"/inventory/products
                     <TD>
                       <div className="font-medium">{p.name}</div>
                       {p.sku && <div className="text-xs text-muted-foreground">{p.sku}</div>}
+                      {inv.recipes[p.id]?.length ? <div className="text-xs text-muted-foreground">{t.production.recipe}: {recipeText(p.id)}</div> : null}
                     </TD>
                     <TD><Badge variant={p.kind === "product" ? "default" : "secondary"}>{t.inventory.kinds[p.kind]}</Badge></TD>
                     <TD className="whitespace-nowrap text-right tabular">
@@ -95,8 +100,9 @@ export default async function ProductsPage(props: PageProps<"/inventory/products
                     <TD className="text-right tabular">{num(p.salePrice) ? m(p.salePrice) : "—"}</TD>
                     <TD className="text-right font-medium tabular">{m(num(p.quantity) * num(p.avgCost))}</TD>
                     {manage && (
-                      <TD className="w-24 text-right">
+                      <TD className="w-32 text-right">
                         <div className="flex justify-end">
+                          {p.kind === "product" && <RecipeDialog product={p} products={inv.products} recipes={inv.recipes} />}
                           <AdjustStockDialog product={p} today={today} branches={inv.branches} stock={inv.stock} />
                           <ProductDialog product={p} />
                         </div>

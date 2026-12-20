@@ -4,7 +4,7 @@ import type { Dict } from "@/lib/i18n";
 export type NavIcon =
   | "dashboard" | "transactions" | "accounts" | "categories" | "currencies" | "counterparties"
   | "products" | "movements" | "sales" | "purchases" | "production" | "employees" | "payroll"
-  | "advances" | "reports" | "ai" | "company" | "members" | "billing" | "telegram" | "audit" | "admin" | "branches" | "transfers";
+  | "advances" | "reports" | "ai" | "company" | "members" | "billing" | "telegram" | "audit" | "admin" | "branches" | "transfers" | "checks";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavGroup = { label: string | null; items: NavItem[] };
@@ -35,6 +35,7 @@ export function buildNav(t: Dict, perms: Set<Permission>, isSuperAdmin: boolean)
         { href: "/inventory/sales", label: t.nav.sales, icon: "sales", perm: "sales.manage" },
         { href: "/inventory/purchases", label: t.nav.purchases, icon: "purchases", perm: "inventory.manage" },
         { href: "/inventory/production", label: t.nav.production, icon: "production", perm: "inventory.manage" },
+        { href: "/inventory/checks", label: t.nav.productionChecks, icon: "checks", perm: "inventory.manage" },
         { href: "/inventory/transfers", label: t.nav.transfers, icon: "transfers", perm: "inventory.view" },
         { href: "/inventory/movements", label: t.nav.movements, icon: "movements", perm: "inventory.view" },
       ],
